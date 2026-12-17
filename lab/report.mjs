@@ -4,8 +4,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-const round = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
+const mean = (xs) =>
+  xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+const round = (v, d = 1) =>
+  v == null || !Number.isFinite(v) ? null : Number(v.toFixed(d));
 
 export function loadRecords(jsonlPath) {
   const raw = readFileSync(jsonlPath, "utf8");
@@ -27,7 +29,8 @@ function summarizeGroup(rows) {
   const passes = valid.filter((r) => r.pass).length;
   const criticalFails = valid.filter((r) => r.criticalFail).length;
 
-  const numField = (fn) => valid.map(fn).filter((v) => typeof v === "number" && Number.isFinite(v));
+  const numField = (fn) =>
+    valid.map(fn).filter((v) => typeof v === "number" && Number.isFinite(v));
   const freshVals = numField((r) => r.tokens?.fresh);
   const cacheReadVals = numField((r) => r.tokens?.cacheRead);
   const cacheWriteVals = numField((r) => r.tokens?.cacheWrite);
@@ -35,16 +38,24 @@ function summarizeGroup(rows) {
   const reasoningVals = numField((r) => r.tokens?.reasoning);
   const callVals = numField((r) => r.tokens?.internalCalls);
   const scoreVals = numField((r) => r.score);
-  const coldMs = valid.filter((r) => r.warmState === "cold" && Number.isFinite(r.durationMs)).map((r) => r.durationMs);
-  const warmMs = valid.filter((r) => r.warmState === "warm" && Number.isFinite(r.durationMs)).map((r) => r.durationMs);
-  const allMs = valid.filter((r) => Number.isFinite(r.durationMs)).map((r) => r.durationMs);
+  const coldMs = valid
+    .filter((r) => r.warmState === "cold" && Number.isFinite(r.durationMs))
+    .map((r) => r.durationMs);
+  const warmMs = valid
+    .filter((r) => r.warmState === "warm" && Number.isFinite(r.durationMs))
+    .map((r) => r.durationMs);
+  const allMs = valid
+    .filter((r) => Number.isFinite(r.durationMs))
+    .map((r) => r.durationMs);
   const retries = numField((r) => r.toolRetries);
   const interventions = numField((r) => r.interventions);
 
   const avgScore = mean(scoreVals);
   const avgFresh = mean(freshVals);
   const qualityPer1kFresh =
-    avgScore != null && avgFresh != null && avgFresh > 0 ? round((avgScore / avgFresh) * 1000, 2) : null;
+    avgScore != null && avgFresh != null && avgFresh > 0
+      ? round((avgScore / avgFresh) * 1000, 2)
+      : null;
 
   return {
     n: valid.length,
@@ -74,12 +85,23 @@ export function summarizeRun(records) {
   const byCell = new Map();
   for (const r of records) {
     const key = `${r.model}||${r.taskId}||${r.config}`;
-    if (!byCell.has(key)) byCell.set(key, { model: r.model, taskId: r.taskId, config: r.config, rows: [] });
+    if (!byCell.has(key))
+      byCell.set(key, {
+        model: r.model,
+        taskId: r.taskId,
+        config: r.config,
+        rows: [],
+      });
     byCell.get(key).rows.push(r);
   }
 
   const taskRows = [...byCell.values()]
-    .sort((a, b) => a.model.localeCompare(b.model) || a.taskId.localeCompare(b.taskId) || a.config.localeCompare(b.config))
+    .sort(
+      (a, b) =>
+        a.model.localeCompare(b.model) ||
+        a.taskId.localeCompare(b.taskId) ||
+        a.config.localeCompare(b.config),
+    )
     .map((cell) => ({
       model: cell.model,
       taskId: cell.taskId,
@@ -92,7 +114,13 @@ export function summarizeRun(records) {
   for (const r of records) {
     if (r.evaluatorError || r.pairIndex == null) continue;
     const key = `${r.model}||${r.taskId}||${r.pairIndex}`;
-    if (!byPairBucket.has(key)) byPairBucket.set(key, { model: r.model, taskId: r.taskId, pairIndex: r.pairIndex, configs: {} });
+    if (!byPairBucket.has(key))
+      byPairBucket.set(key, {
+        model: r.model,
+        taskId: r.taskId,
+        pairIndex: r.pairIndex,
+        configs: {},
+      });
     byPairBucket.get(key).configs[r.config] = r;
   }
 
@@ -113,7 +141,9 @@ export function summarizeRun(records) {
           pairs: [],
         });
       }
-      byModelTask.get(k).pairs.push({ a: p.configs[baseName], b: p.configs[candName] });
+      byModelTask
+        .get(k)
+        .pairs.push({ a: p.configs[baseName], b: p.configs[candName] });
     }
   }
 
@@ -136,11 +166,17 @@ export function summarizeRun(records) {
       if (a.pass && b.pass) bothPass++;
       else if (a.pass) baseOnly++;
       else if (b.pass) candOnly++;
-      if (Number.isFinite(a.score) && Number.isFinite(b.score)) scoreDiffs.push(b.score - a.score);
+      if (Number.isFinite(a.score) && Number.isFinite(b.score))
+        scoreDiffs.push(b.score - a.score);
       if (a.tokens?.fresh > 0 && Number.isFinite(b.tokens?.fresh))
-        freshDeltasPct.push(((b.tokens.fresh - a.tokens.fresh) / a.tokens.fresh) * 100);
+        freshDeltasPct.push(
+          ((b.tokens.fresh - a.tokens.fresh) / a.tokens.fresh) * 100,
+        );
       if (a.tokens?.cacheWrite > 0 && Number.isFinite(b.tokens?.cacheWrite))
-        writeDeltasPct.push(((b.tokens.cacheWrite - a.tokens.cacheWrite) / a.tokens.cacheWrite) * 100);
+        writeDeltasPct.push(
+          ((b.tokens.cacheWrite - a.tokens.cacheWrite) / a.tokens.cacheWrite) *
+            100,
+        );
       if (a.durationMs > 0 && Number.isFinite(b.durationMs))
         msDeltasPct.push(((b.durationMs - a.durationMs) / a.durationMs) * 100);
     }
@@ -152,8 +188,16 @@ export function summarizeRun(records) {
 
     let verdict = "insufficient_samples";
     if (n >= 3) {
-      if (candPasses < basePasses || (avgScoreDelta != null && avgScoreDelta < -3)) verdict = "rejected_quality_regression";
-      else if (candPasses >= basePasses && ((avgFreshDeltaPct != null && avgFreshDeltaPct <= -10) || (avgWriteDeltaPct != null && avgWriteDeltaPct <= -15)))
+      if (
+        candPasses < basePasses ||
+        (avgScoreDelta != null && avgScoreDelta < -3)
+      )
+        verdict = "rejected_quality_regression";
+      else if (
+        candPasses >= basePasses &&
+        ((avgFreshDeltaPct != null && avgFreshDeltaPct <= -10) ||
+          (avgWriteDeltaPct != null && avgWriteDeltaPct <= -15))
+      )
         verdict = "accepted_efficiency_gain";
       else verdict = "inconclusive_extend_to_5";
     }
@@ -181,7 +225,8 @@ export function summarizeRun(records) {
   return {
     totalRecords: records.length,
     evaluatorErrors: records.filter((r) => !!r.evaluatorError).length,
-    modelErrors: records.filter((r) => !r.evaluatorError && !!r.modelError).length,
+    modelErrors: records.filter((r) => !r.evaluatorError && !!r.modelError)
+      .length,
     taskRows,
     comparisons,
   };
@@ -224,6 +269,7 @@ if (import.meta.url === `file://${resolve(process.argv[1] || "")}`) {
     process.exit(2);
   }
   const summary = summarizeRun(loadRecords(target));
-  if (process.argv.includes("--json")) console.log(JSON.stringify(summary, null, 2));
+  if (process.argv.includes("--json"))
+    console.log(JSON.stringify(summary, null, 2));
   else console.log(formatReport(summary));
 }

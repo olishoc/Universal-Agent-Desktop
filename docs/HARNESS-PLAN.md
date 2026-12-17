@@ -4,12 +4,12 @@ North star: **verified tasks per token**. A cheap wrong answer counts as a failu
 
 ## Where we are (measured 2026-12-13)
 
-| Area | Evidence | Gap |
-|---|---|---|
+| Area                           | Evidence                                                                                           | Gap                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | Adaptive reasoning (Pi models) | Gufo bug-fix A/B, all pass: reasoning tokens 145 fixed-high → 98 Auto → 38 Auto+economy (n=1 each) | n=1; no quality score on harder tasks; CLI providers are vendor-controlled |
-| Economy prose | Haiku output tokens 1846 → 1334 with economy (n=1) | No repeated-trial statistics |
-| Context folding | Offline replay 80% fewer characters; 250-turn needle test 36/36 | Characters, not billed tokens |
-| CLI context meter | Fixed in 0.2.14 (was the turn-summed cache) | Antigravity value is an average estimate |
+| Economy prose                  | Haiku output tokens 1846 → 1334 with economy (n=1)                                                 | No repeated-trial statistics                                               |
+| Context folding                | Offline replay 80% fewer characters; 250-turn needle test 36/36                                    | Characters, not billed tokens                                              |
+| CLI context meter              | Fixed in 0.2.14 (was the turn-summed cache)                                                        | Antigravity value is an average estimate                                   |
 
 ## Phase A: measurement first (1–2 days)
 

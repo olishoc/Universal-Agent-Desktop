@@ -1,4 +1,14 @@
-import { readFile, writeFile, rm, mkdir, rename, cp, chmod, readdir, stat } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  rm,
+  mkdir,
+  rename,
+  cp,
+  chmod,
+  readdir,
+  stat,
+} from "node:fs/promises";
 import { join, resolve, basename } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -6,16 +16,28 @@ import { downloadArtifact } from "@electron/get";
 import { extract } from "@electron-internal/extract-zip";
 import { NtExecutable, NtExecutableResource, Data, Resource } from "resedit";
 const platform = process.argv[2];
-if (!["win32", "linux"].includes(platform)) throw Error("Choose win32 or linux");
+if (!["win32", "linux"].includes(platform))
+  throw Error("Choose win32 or linux");
 const win = platform === "win32";
-const { version, productName, main, name, description, devDependencies, dependencies } = JSON.parse(
-  await readFile("package.json", "utf8"),
-);
+const {
+  version,
+  productName,
+  main,
+  name,
+  description,
+  devDependencies,
+  dependencies,
+} = JSON.parse(await readFile("package.json", "utf8"));
 const versionTag = `Pi-Desktop-${version}`;
-const release = resolve(process.argv.includes('--preview') ? 'release/preview-build' : 'release'),
+const release = resolve(
+    process.argv.includes("--preview") ? "release/preview-build" : "release",
+  ),
   stage = join(release, win ? "win-unpacked" : "linux-package");
 const dest = win ? stage : join(stage, "opt", "pi-desktop");
-const out = join(release, win ? `${versionTag}-Setup-x64.exe` : `${versionTag}-amd64.deb`);
+const out = join(
+  release,
+  win ? `${versionTag}-Setup-x64.exe` : `${versionTag}-amd64.deb`,
+);
 const app = join(dest, "resources", "app");
 await rm(stage, { recursive: true, force: true });
 await mkdir(dest, { recursive: true });
@@ -25,9 +47,9 @@ const archive = await downloadArtifact({
   platform,
   arch: "x64",
 });
-const expected = JSON.parse(await readFile("node_modules/electron/checksums.json", "utf8"))[
-  basename(archive)
-];
+const expected = JSON.parse(
+  await readFile("node_modules/electron/checksums.json", "utf8"),
+)[basename(archive)];
 if (
   !expected ||
   createHash("sha256")
@@ -38,33 +60,66 @@ if (
 await extract(archive, { dir: dest });
 await rm(join(dest, "resources", "default_app.asar"), { force: true });
 await mkdir(app, { recursive: true });
-await cp('LICENSE', join(app, 'LICENSE'));
-for (const f of ['update-when-closed.ps1', 'install-unpacked.ps1']) await cp(join('scripts', f), join(app, 'updater', f));
+await cp("LICENSE", join(app, "LICENSE"));
+for (const f of ["update-when-closed.ps1", "install-unpacked.ps1"])
+  await cp(join("scripts", f), join(app, "updater", f));
 // Explicit allowlist: never recursively package a working tree or copy user state.
-for (const folder of ["build", "desktop", "assets"]) await cp(folder, join(app, folder), { recursive: true });
+for (const folder of ["build", "desktop", "assets"])
+  await cp(folder, join(app, folder), { recursive: true });
 await mkdir(join(app, "lab"), { recursive: true });
-for (const f of ["scoring.mjs", "fixtures.mjs", "verifiers.mjs", "report.mjs", "runner.mjs", "manage.mjs"])
+for (const f of [
+  "scoring.mjs",
+  "fixtures.mjs",
+  "verifiers.mjs",
+  "report.mjs",
+  "runner.mjs",
+  "manage.mjs",
+])
   await cp(join("lab", f), join(app, "lab", f));
 // The backend imports these at runtime, outside the bundled frontend. Windows
 // packages also run the engine in WSL, where PDF.js needs the Linux canvas ABI.
 for (const asset of [
-  'playwright-core', '@napi-rs/canvas', '@napi-rs/canvas-linux-x64-gnu',
-  'pdfjs-dist/package.json', 'pdfjs-dist/LICENSE', 'pdfjs-dist/legacy/build/pdf.mjs',
-  'pdfjs-dist/legacy/build/pdf.worker.mjs',
+  "playwright-core",
+  "@napi-rs/canvas",
+  "@napi-rs/canvas-linux-x64-gnu",
+  "pdfjs-dist/package.json",
+  "pdfjs-dist/LICENSE",
+  "pdfjs-dist/legacy/build/pdf.mjs",
+  "pdfjs-dist/legacy/build/pdf.worker.mjs",
 ]) {
-  const dir = join('node_modules', asset);
+  const dir = join("node_modules", asset);
   await cp(dir, join(app, dir), { recursive: true });
 }
 // Terminal: node-pty ships N-API prebuilds; copy only the target platform's binaries.
 {
   const pty = "node_modules/node-pty";
-  for (const part of ["package.json", "LICENSE", "lib"]) await cp(join(pty, part), join(app, pty, part), { recursive: true });
-  if (win) await cp(join(pty, "prebuilds/win32-x64"), join(app, pty, "prebuilds/win32-x64"), { recursive: true });
-  else await cp(join(pty, "build/Release"), join(app, pty, "build/Release"), { recursive: true }).catch(() => console.warn("node-pty has no Linux build; the terminal panel will be unavailable"));
+  for (const part of ["package.json", "LICENSE", "lib"])
+    await cp(join(pty, part), join(app, pty, part), { recursive: true });
+  if (win)
+    await cp(
+      join(pty, "prebuilds/win32-x64"),
+      join(app, pty, "prebuilds/win32-x64"),
+      { recursive: true },
+    );
+  else
+    await cp(join(pty, "build/Release"), join(app, pty, "build/Release"), {
+      recursive: true,
+    }).catch(() =>
+      console.warn(
+        "node-pty has no Linux build; the terminal panel will be unavailable",
+      ),
+    );
 }
 await writeFile(
   join(app, "package.json"),
-  JSON.stringify({ name, productName, version, main, description, dependencies }),
+  JSON.stringify({
+    name,
+    productName,
+    version,
+    main,
+    description,
+    dependencies,
+  }),
 );
 const { packages } = JSON.parse(await readFile("package-lock.json", "utf8"));
 let notices = "Bundled third-party components\n\n";
@@ -83,7 +138,8 @@ for (const [dir, p] of Object.entries(packages)) {
         await cp(join(dir, asset), join(app, dir, asset), { recursive: true });
       }
     }
-    if (dir === "node_modules/@silvia-odwyer/photon-node") await cp(dir, join(app, dir), { recursive: true });
+    if (dir === "node_modules/@silvia-odwyer/photon-node")
+      await cp(dir, join(app, dir), { recursive: true });
   }
   if (
     p.dev &&
@@ -92,7 +148,9 @@ for (const [dir, p] of Object.entries(packages)) {
     )
   )
     continue;
-  const license = (await readdir(dir)).find((file) => /^licen[sc]e(\.(md|txt))?$/i.test(file));
+  const license = (await readdir(dir)).find((file) =>
+    /^licen[sc]e(\.(md|txt))?$/i.test(file),
+  );
   notices +=
     `${dir.slice(13)} ${p.version} — ${p.license || "see package"}\n` +
     (license ? await readFile(join(dir, license), "utf8") : "") +
@@ -134,7 +192,9 @@ if (win) {
   try {
     execFileSync(nsis, ["-VERSION"], { stdio: "ignore" });
   } catch {
-    console.log(`makensis not found. Unpacked app ready at ${stage}. Install NSIS (or set MAKENSIS) to build ${basename(out)}.`);
+    console.log(
+      `makensis not found. Unpacked app ready at ${stage}. Install NSIS (or set MAKENSIS) to build ${basename(out)}.`,
+    );
     process.exit(0);
   }
   execFileSync(
@@ -154,8 +214,13 @@ if (win) {
   await chmod(join(dest, "chrome-sandbox"), 0o4755);
   await mkdir(join(stage, "DEBIAN"));
   await mkdir(join(stage, "usr/share/applications"), { recursive: true });
-  await mkdir(join(stage, "usr/share/icons/hicolor/512x512/apps"), { recursive: true });
-  await cp("build/pi.png", join(stage, "usr/share/icons/hicolor/512x512/apps/pi-desktop.png"));
+  await mkdir(join(stage, "usr/share/icons/hicolor/512x512/apps"), {
+    recursive: true,
+  });
+  await cp(
+    "build/pi.png",
+    join(stage, "usr/share/icons/hicolor/512x512/apps/pi-desktop.png"),
+  );
   await writeFile(
     join(stage, "usr/share/applications/pi-desktop.desktop"),
     `[Desktop Entry]\nName=Pi Desktop\nComment=${description}\nExec=/opt/pi-desktop/pi-desktop\nType=Application\nIcon=pi-desktop\nTerminal=false\nCategories=Development;Utility;\nStartupWMClass=Pi Desktop\n`,
@@ -164,9 +229,13 @@ if (win) {
     join(stage, "DEBIAN/control"),
     `Package: pi-desktop\nVersion: ${version}\nArchitecture: amd64\nSection: devel\nPriority: optional\nMaintainer: Pi Desktop contributors\nDepends: libgtk-3-0 | libgtk-3-0t64, libnss3, libasound2 | libasound2t64, libxss1, libgbm1, libxkbcommon0, libx11-xcb1, libdrm2\nDescription: ${description}\n`,
   );
-  execFileSync("dpkg-deb", ["--root-owner-group", "-Zxz", "-z3", "--build", stage, out], {
-    stdio: "inherit",
-  });
+  execFileSync(
+    "dpkg-deb",
+    ["--root-owner-group", "-Zxz", "-z3", "--build", stage, out],
+    {
+      stdio: "inherit",
+    },
+  );
 }
 const hash = createHash("sha256")
   .update(await readFile(out))

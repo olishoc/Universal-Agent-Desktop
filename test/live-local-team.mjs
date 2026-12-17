@@ -4,7 +4,14 @@
 //  3) Real engine Force-Send interrupt (abort mid-stream + immediate follow-up in the same session)
 import { spawn, execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  stat,
+  rm,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -12,16 +19,33 @@ import { once } from "node:events";
 
 const exec = promisify(execFile);
 const ROOT = join(process.cwd(), "release", "local-team");
-const CHROME = (process.env.HOME + "/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell");
-const CHROME_LD = (process.env.HOME + "/.local/lib/chrome-deps/usr/lib/x86_64-linux-gnu:" + process.env.HOME + "/.local/share/desktop-lab/lib");
+const CHROME =
+  process.env.HOME +
+  "/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell";
+const CHROME_LD =
+  process.env.HOME +
+  "/.local/lib/chrome-deps/usr/lib/x86_64-linux-gnu:" +
+  process.env.HOME +
+  "/.local/share/desktop-lab/lib";
 const WORKER_CLI = join(process.cwd(), "desktop", "local-worker.mjs");
 
 async function makeEngine(sessionDir) {
   const env = { ...process.env, PI_CODING_AGENT_SESSION_DIR: sessionDir };
-  for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"]) delete env[k];
-  const child = spawn(process.execPath, ["desktop/engine.mjs"], { env, stdio: ["pipe", "pipe", "pipe"] });
-  const pending = new Map(), events = [];
-  let seq = 0, stderr = "";
+  for (const k of [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+  ])
+    delete env[k];
+  const child = spawn(process.execPath, ["desktop/engine.mjs"], {
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const pending = new Map(),
+    events = [];
+  let seq = 0,
+    stderr = "";
   const listeners = new Set();
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
   const call = (method, params = {}) =>
@@ -32,7 +56,11 @@ async function makeEngine(sessionDir) {
     });
   createInterface({ input: child.stdout }).on("line", (s) => {
     let m;
-    try { m = JSON.parse(s); } catch { return; }
+    try {
+      m = JSON.parse(s);
+    } catch {
+      return;
+    }
     if (m.event) {
       const ev = { t: Date.now(), ...m };
       events.push(ev);
@@ -44,13 +72,19 @@ async function makeEngine(sessionDir) {
     pending.delete(m.id);
     m.error ? p.reject(Error(m.error)) : p.resolve(m.result);
   });
-  child.once("exit", () => { for (const p of pending.values()) p.reject(Error("Engine closed: " + stderr.slice(-200))); });
+  child.once("exit", () => {
+    for (const p of pending.values())
+      p.reject(Error("Engine closed: " + stderr.slice(-200)));
+  });
   const initInfo = await call("init");
   return {
     initInfo,
     call,
     events,
-    onEvent: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+    onEvent: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     async close() {
       const done = once(child, "close");
       child.stdin.end();
@@ -62,9 +96,17 @@ async function makeEngine(sessionDir) {
 }
 
 function initGit(dir, title) {
-  const g = (...a) => execFileSync("git", ["-c", "user.name=team", "-c", "user.email=team@local", ...a], { cwd: dir });
+  const g = (...a) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=team", "-c", "user.email=team@local", ...a],
+      { cwd: dir },
+    );
   g("init", "-q");
-  return writeFile(join(dir, "README.md"), `# ${title}\n`).then(() => { g("add", "."); g("commit", "-qm", "init"); });
+  return writeFile(join(dir, "README.md"), `# ${title}\n`).then(() => {
+    g("add", ".");
+    g("commit", "-qm", "init");
+  });
 }
 
 // Test 1: Local-leading-Local team (swift/qwen4-team orchestrating 3 simultaneous local workers in Git worktrees!)
@@ -76,7 +118,10 @@ async function test1LocalTeam() {
   const sessDir = await mkdtemp(join(tmpdir(), "uad-lt1-"));
   const eng = await makeEngine(sessDir);
   const start = Date.now();
-  const timer = setTimeout(() => eng.call("stop", { runId: "lt1" }).catch(() => {}), 180000);
+  const timer = setTimeout(
+    () => eng.call("stop", { runId: "lt1" }).catch(() => {}),
+    180000,
+  );
   try {
     const res = await eng.call("run", {
       cwd: dir,
@@ -103,8 +148,12 @@ REQUIRED STEPS:
 4. Run \`node --check synth.js visuals.js\` to verify.`,
     });
     const rows = res.rows || [];
-    const tools = rows.filter((r) => r.role === "toolResult").map((r) => ({ name: r.name, failed: !!r.failed }));
-    const reviewEvents = eng.events.filter((e) => e.event === "review").map((e) => `${e.data.name}:${e.data.status}`);
+    const tools = rows
+      .filter((r) => r.role === "toolResult")
+      .map((r) => ({ name: r.name, failed: !!r.failed }));
+    const reviewEvents = eng.events
+      .filter((e) => e.event === "review")
+      .map((e) => `${e.data.name}:${e.data.status}`);
     const leftover = (await eng.call("worktrees", { cwd: dir })).length;
     const filesExist = {};
     for (const f of ["synth.js", "visuals.js", "style.css", "index.html"]) {
@@ -113,21 +162,41 @@ REQUIRED STEPS:
     const syntaxErrors = [];
     for (const f of ["synth.js", "visuals.js"]) {
       if (filesExist[f]) {
-        try { await exec(process.execPath, ["--check", join(dir, f)], { timeout: 5000 }); }
-        catch (e) { syntaxErrors.push(`${f}: ${(e.stderr || e.message).slice(0, 140)}`); }
+        try {
+          await exec(process.execPath, ["--check", join(dir, f)], {
+            timeout: 5000,
+          });
+        } catch (e) {
+          syntaxErrors.push(`${f}: ${(e.stderr || e.message).slice(0, 140)}`);
+        }
       }
     }
     const shotPath = join(ROOT, "synth-studio.png");
-    let shotSize = 0, consoleErrors = [];
+    let shotSize = 0,
+      consoleErrors = [];
     if (filesExist["index.html"]) {
       const { stderr } = await exec(
         CHROME,
-        ["--headless", "--disable-gpu", "--no-sandbox", "--enable-logging=stderr", "--v=0", "--window-size=960,540", "--virtual-time-budget=2200", `--screenshot=${shotPath}`, `file://${join(dir, "index.html")}`],
+        [
+          "--headless",
+          "--disable-gpu",
+          "--no-sandbox",
+          "--enable-logging=stderr",
+          "--v=0",
+          "--window-size=960,540",
+          "--virtual-time-budget=2200",
+          `--screenshot=${shotPath}`,
+          `file://${join(dir, "index.html")}`,
+        ],
         { timeout: 25000, env: { ...process.env, LD_LIBRARY_PATH: CHROME_LD } },
       ).catch((e) => ({ stderr: e.message }));
       shotSize = (await stat(shotPath).catch(() => null))?.size || 0;
       for (const line of String(stderr || "").split("\n")) {
-        if (/CONSOLE.*(?:Error|Uncaught|TypeError|ReferenceError|SyntaxError)|ERR_FILE_NOT_FOUND/i.test(line))
+        if (
+          /CONSOLE.*(?:Error|Uncaught|TypeError|ReferenceError|SyntaxError)|ERR_FILE_NOT_FOUND/i.test(
+            line,
+          )
+        )
           consoleErrors.push(line.trim().slice(0, 180));
       }
     }
@@ -174,7 +243,10 @@ async function test2ClaudeUsesLocalTeam() {
   const sessDir = await mkdtemp(join(tmpdir(), "uad-lt2-"));
   const eng = await makeEngine(sessDir);
   const start = Date.now();
-  const timer = setTimeout(() => eng.call("stop", { runId: "lt2" }).catch(() => {}), 120000);
+  const timer = setTimeout(
+    () => eng.call("stop", { runId: "lt2" }).catch(() => {}),
+    120000,
+  );
   try {
     const res = await eng.call("run", {
       cwd: dir,
@@ -195,13 +267,18 @@ Reply concisely with the test output.`,
     });
     const rows = res.rows || [];
     const reply = (rows.at(-1)?.body || "").trim();
-    const mathSize = (await stat(join(dir, "math_ops.mjs")).catch(() => null))?.size || 0;
-    const statsSize = (await stat(join(dir, "stats_ops.mjs")).catch(() => null))?.size || 0;
+    const mathSize =
+      (await stat(join(dir, "math_ops.mjs")).catch(() => null))?.size || 0;
+    const statsSize =
+      (await stat(join(dir, "stats_ops.mjs")).catch(() => null))?.size || 0;
     let verifyOut = "";
     if (mathSize && statsSize) {
       const r = await exec(
         process.execPath,
-        ["-e", `import(${JSON.stringify(join(dir, "math_ops.mjs"))}).then(async m=>{const s=await import(${JSON.stringify(join(dir, "stats_ops.mjs"))}); console.log(m.add(3,4), m.clamp(15,0,10), s.mean([2,4,6]), s.median([1,9,5]));})`],
+        [
+          "-e",
+          `import(${JSON.stringify(join(dir, "math_ops.mjs"))}).then(async m=>{const s=await import(${JSON.stringify(join(dir, "stats_ops.mjs"))}); console.log(m.add(3,4), m.clamp(15,0,10), s.mean([2,4,6]), s.median([1,9,5]));})`,
+        ],
         { timeout: 5000 },
       ).catch((e) => ({ stdout: "", stderr: e.message }));
       verifyOut = (r.stdout || "").trim();
@@ -234,7 +311,8 @@ async function test3ForceSendInterrupt() {
   const eng = await makeEngine(sessDir);
   const start = Date.now();
   try {
-    let sawDelta = false, interruptedAt = 0;
+    let sawDelta = false,
+      interruptedAt = 0;
     const off = eng.onEvent((ev) => {
       if (ev.runId === "fs1" && ev.event === "delta" && !sawDelta) {
         sawDelta = true;
@@ -251,7 +329,8 @@ async function test3ForceSendInterrupt() {
       ask: false,
       web: false,
       autoMemory: false,
-      prompt: "Write a detailed 1200-word history of orbital mechanics with numbered chapters 1 through 10.",
+      prompt:
+        "Write a detailed 1200-word history of orbital mechanics with numbered chapters 1 through 10.",
     });
     off();
     const tInterruptDone = Date.now() - start;
@@ -266,7 +345,8 @@ async function test3ForceSendInterrupt() {
       ask: false,
       web: false,
       autoMemory: false,
-      prompt: "Actually, never mind the essay. Just answer this instead: what is 17 * 23? Reply with the integer only.",
+      prompt:
+        "Actually, never mind the essay. Just answer this instead: what is 17 * 23? Reply with the integer only.",
     });
     const reply2 = (r2.rows?.at(-1)?.body || "").trim();
     const out = {
@@ -293,4 +373,7 @@ const r2 = await test2ClaudeUsesLocalTeam();
 const r3 = await test3ForceSendInterrupt();
 const all = [r1, r2, r3];
 await writeFile(join(ROOT, "summary.json"), JSON.stringify(all, null, 2));
-console.log("SUMMARY:", JSON.stringify(all.map((r) => ({ name: r.name, pass: r.pass, ms: r.ms }))));
+console.log(
+  "SUMMARY:",
+  JSON.stringify(all.map((r) => ({ name: r.name, pass: r.pass, ms: r.ms }))),
+);

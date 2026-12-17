@@ -1,58 +1,265 @@
 /* The transcript owns the space; controls stay small even with a long draft. */
-.talk .thread {width:min(100% - 32px, 900px);padding:18px 0 10px}
-.talk :is(.writer,.readout) {width:min(100% - 36px, 900px)}
-.talk.wideChat :is(.writer,.readout,.thread) {width:calc(100% - 32px)}
-.talk .composer {padding:5px 9px 6px;border-radius:15px;box-shadow:none;background:color-mix(in srgb,var(--nav) 78%,var(--glass))}
-.talk .composer.focused {box-shadow:0 0 0 1px var(--edge)}
-.composer textarea {field-sizing:content;min-height:56px;max-height:min(150px,18vh)}
-.talk .composer textarea {min-height:29px;max-height:clamp(48px,9vh,94px);padding:4px 6px;font-size:14px;line-height:1.5}
-.talk .controls {margin-top:1px}
-.talk .controls button {height:28px;font-size:12px}
-.talk .controls .send {width:29px;height:29px}
-.talk .readout {height:25px;background:none;border:none;box-shadow:none}
-.talk .runPulse {padding:3px 8px;margin:0 0 3px;background:none;border:none;box-shadow:none}
-.talk .runPulse .steps {display:none}
-.talk .runPulse .row {cursor:pointer}
-.talk .busy {display:none}
-.talk .thread article {margin-bottom:11px}
-.talk .thread article.assistant {background:none;border:0;border-radius:0;padding:8px 6px 3px;box-shadow:none}
-.talk .thread article.assistant::before {display:none}
-.talk .thread .assistant .markdown {line-height:1.6}
-.talk .thread .assistant .byline {font-size:12px;margin-bottom:7px}
-.talk .thread .actions {margin-top:4px;min-height:20px;gap:3px}
-.thread .actions time {color:var(--ink);font-weight:600}
-.app:has(.talk) .light {opacity:.32}
-.app:has(.talk) .glints {opacity:.16}
-.app .toast {top:60px;bottom:auto;padding:8px 12px;font-size:12px}
-.thread .turnTools {margin:3px 6px 7px;font-size:12px;color:var(--muted)}
-.turnTools > summary {cursor:pointer;padding:4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.turnTools > summary:hover,.turnTools[open] > summary {color:var(--ink)}
-.talk .thread .tool summary {min-height:28px;padding:5px 10px;font-size:12px}
-.thread article.assistant:empty {display:none}
-.composer .files {flex-wrap:nowrap;overflow-x:auto;gap:5px;margin:0 0 4px;padding:0 0 2px;scrollbar-width:thin}
-.composer .files button {flex:none;height:32px;max-width:155px;padding:2px 6px}
-.composer .files .vision {color:var(--accent);max-width:none}
-.files img {height:27px;width:33px;object-fit:cover;border-radius:4px}
+.talk .thread {
+  width: min(100% - 32px, 900px);
+  padding: 18px 0 10px;
+}
+.talk :is(.writer, .readout) {
+  width: min(100% - 36px, 900px);
+}
+.talk.wideChat :is(.writer, .readout, .thread) {
+  width: calc(100% - 32px);
+}
+.talk .composer {
+  padding: 5px 9px 6px;
+  border-radius: 15px;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--nav) 78%, var(--glass));
+}
+.talk .composer.focused {
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.composer textarea {
+  field-sizing: content;
+  min-height: 56px;
+  max-height: min(150px, 18vh);
+}
+.talk .composer textarea {
+  min-height: 29px;
+  max-height: clamp(48px, 9vh, 94px);
+  padding: 4px 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.talk .controls {
+  margin-top: 1px;
+}
+.talk .controls button {
+  height: 28px;
+  font-size: 12px;
+}
+.talk .controls .send {
+  width: 29px;
+  height: 29px;
+}
+.talk .readout {
+  height: 25px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.talk .runPulse {
+  padding: 3px 8px;
+  margin: 0 0 3px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.talk .runPulse .steps {
+  display: none;
+}
+.talk .runPulse .row {
+  cursor: pointer;
+}
+.talk .busy {
+  display: none;
+}
+.talk .thread article {
+  margin-bottom: 11px;
+}
+.talk .thread article.assistant {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 6px 3px;
+  box-shadow: none;
+}
+.talk .thread article.assistant::before {
+  display: none;
+}
+.talk .thread .assistant .markdown {
+  line-height: 1.6;
+}
+.talk .thread .assistant .byline {
+  font-size: 12px;
+  margin-bottom: 7px;
+}
+.talk .thread .actions {
+  margin-top: 4px;
+  min-height: 20px;
+  gap: 3px;
+}
+.thread .actions time {
+  color: var(--ink);
+  font-weight: 600;
+}
+.app:has(.talk) .light {
+  opacity: 0.32;
+}
+.app:has(.talk) .glints {
+  opacity: 0.16;
+}
+.app .toast {
+  top: 60px;
+  bottom: auto;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.thread .turnTools {
+  margin: 3px 6px 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.turnTools > summary {
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.turnTools > summary:hover,
+.turnTools[open] > summary {
+  color: var(--ink);
+}
+.talk .thread .tool summary {
+  min-height: 28px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.thread article.assistant:empty {
+  display: none;
+}
+.composer .files {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 5px;
+  margin: 0 0 4px;
+  padding: 0 0 2px;
+  scrollbar-width: thin;
+}
+.composer .files button {
+  flex: none;
+  height: 32px;
+  max-width: 155px;
+  padding: 2px 6px;
+}
+.composer .files .vision {
+  color: var(--accent);
+  max-width: none;
+}
+.files img {
+  height: 27px;
+  width: 33px;
+  object-fit: cover;
+  border-radius: 4px;
+}
 /* The image gallery owns its layout, including toolbar and thumbnail buttons. */
-.artifacts {padding:10px 0;border-block:1px solid var(--line);margin:12px 0;font-size:13px}
-.artifacts summary {cursor:pointer;font-weight:600}
-.artifacts > div {max-height:26vh;overflow:auto}
-.artifacts button {display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:7px 4px;text-align:left;font-size:12px}
-.artifacts button:hover {background:var(--hover)}
-.artifacts small,.goalHistory time {color:var(--muted);font-weight:400}
-.writer .supergoals {margin-bottom:4px}
-.writer .supergoal {padding:2px 6px;border-radius:10px;gap:5px;background:var(--nav);box-shadow:none}
-.writer .supergoal .what {flex-direction:row;align-items:center;gap:10px}
-.supergoal .what b {max-width:48%;flex:none}
-.writer .supergoal .what:hover {background:none}
-.supergoal .round {cursor:pointer;color:var(--accent);padding:4px;white-space:nowrap}
-.goalHistory {max-height:65vh;overflow:auto;font-size:13px;overflow-wrap:anywhere}
-.goalHistory section {padding:12px 0;border-top:1px solid var(--line)}
-.goalHistory textarea {width:100%;margin:10px 0}
-.goalHistory strong {white-space:pre-wrap}
-.supergoalForm .roundPresets {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
-.roundPresets button {background:var(--nav);padding:5px 14px;border-radius:8px}
-.roundPresets button[aria-pressed=true] {color:var(--accent);box-shadow:inset 0 0 0 1px currentColor}
-.dialogBody .supergoalForm {gap:9px}
-.supergoalForm .modalFoot {margin-top:0}
-@media(max-width:1050px){.supergoal .what b{display:none}.talk .controls button{padding-inline:5px}.top .folder{max-width:16%}}
+.artifacts {
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
+  font-size: 13px;
+}
+.artifacts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.artifacts > div {
+  max-height: 26vh;
+  overflow: auto;
+}
+.artifacts button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 4px;
+  text-align: left;
+  font-size: 12px;
+}
+.artifacts button:hover {
+  background: var(--hover);
+}
+.artifacts small,
+.goalHistory time {
+  color: var(--muted);
+  font-weight: 400;
+}
+.writer .supergoals {
+  margin-bottom: 4px;
+}
+.writer .supergoal {
+  padding: 2px 6px;
+  border-radius: 10px;
+  gap: 5px;
+  background: var(--nav);
+  box-shadow: none;
+}
+.writer .supergoal .what {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.supergoal .what b {
+  max-width: 48%;
+  flex: none;
+}
+.writer .supergoal .what:hover {
+  background: none;
+}
+.supergoal .round {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 4px;
+  white-space: nowrap;
+}
+.goalHistory {
+  max-height: 65vh;
+  overflow: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.goalHistory section {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.goalHistory textarea {
+  width: 100%;
+  margin: 10px 0;
+}
+.goalHistory strong {
+  white-space: pre-wrap;
+}
+.supergoalForm .roundPresets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.roundPresets button {
+  background: var(--nav);
+  padding: 5px 14px;
+  border-radius: 8px;
+}
+.roundPresets button[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.dialogBody .supergoalForm {
+  gap: 9px;
+}
+.supergoalForm .modalFoot {
+  margin-top: 0;
+}
+@media (max-width: 1050px) {
+  .supergoal .what b {
+    display: none;
+  }
+  .talk .controls button {
+    padding-inline: 5px;
+  }
+  .top .folder {
+    max-width: 16%;
+  }
+}

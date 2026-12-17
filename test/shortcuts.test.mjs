@@ -19,7 +19,11 @@ test("locate_symbol finds JS/Python definitions, bodies, callers, and blocks out
     `def run_sweep(n):\n    total = n * 2\n    return total\n\nclass AeroModel:\n    pass\n`,
   );
 
-  const res = await locateSymbol(proj, { query: "computeThrust", includeBody: true, callers: true });
+  const res = await locateSymbol(proj, {
+    query: "computeThrust",
+    includeBody: true,
+    callers: true,
+  });
   assert.equal(res.definitions.length, 1);
   assert.equal(res.definitions[0].file, "src/math.mjs");
   assert.equal(res.definitions[0].line, 1);
@@ -27,7 +31,10 @@ test("locate_symbol finds JS/Python definitions, bodies, callers, and blocks out
   assert.equal(res.callers.length, 1);
   assert.equal(res.callers[0].line, 5);
 
-  const py = await locateSymbol(proj, { query: "run_sweep", includeBody: true });
+  const py = await locateSymbol(proj, {
+    query: "run_sweep",
+    includeBody: true,
+  });
   assert.equal(py.definitions[0].kind, "def");
   assert.match(py.definitions[0].body, /return total/);
 
@@ -36,5 +43,8 @@ test("locate_symbol finds JS/Python definitions, bodies, callers, and blocks out
   assert.match(map.map, /src\/math\.mjs .*computeThrust/);
   assert.match(map.map, /src\/sim\.py .*run_sweep/);
 
-  await assert.rejects(() => locateSymbol(proj, { query: "x", path: "..", allowOutside: false }), /outside/i);
+  await assert.rejects(
+    () => locateSymbol(proj, { query: "x", path: "..", allowOutside: false }),
+    /outside/i,
+  );
 });

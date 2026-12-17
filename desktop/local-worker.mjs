@@ -8,8 +8,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { shortcutTools } from "./shortcuts.mjs";
 
 const windows = process.platform === "win32";
-const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i;
-const PREFERRED_LOCAL = ["swift/qwen4-team", "swift/qwen4-local", "swift/qwen4-gufo", "swift/swift-local"];
+const LOCAL_URL =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i;
+const PREFERRED_LOCAL = [
+  "swift/qwen4-team",
+  "swift/qwen4-local",
+  "swift/qwen4-gufo",
+  "swift/swift-local",
+];
 
 export function isLocalModel(m) {
   if (!m) return false;
@@ -36,14 +42,22 @@ export function pickLocalModel(available, leadKey = "") {
 
 function workerThinking(model, tier, lean) {
   if (!model?.reasoning) return "off";
-  const level = ["fast", "balanced", "deep"].includes(tier) ? tier : lean ? "fast" : "balanced";
+  const level = ["fast", "balanced", "deep"].includes(tier)
+    ? tier
+    : lean
+      ? "fast"
+      : "balanced";
   if (level === "fast") return "off";
   if (level === "deep") return "high";
   return "low";
 }
 
 function workerResources(pi, edit, lean, maxTokens) {
-  const extensions = { extensions: [], errors: [], runtime: pi.createExtensionRuntime() };
+  const extensions = {
+    extensions: [],
+    errors: [],
+    runtime: pi.createExtensionRuntime(),
+  };
   const parts = [
     edit
       ? "You are a parallel implementation worker in an isolated directory/worktree. Make concrete file edits directly, verify syntax/tests quickly, and never run git commit/push/merge or touch files outside your cwd."
@@ -84,8 +98,20 @@ function assistantText(msg) {
   return "";
 }
 
-export async function runLocalWorker({ pi, runtime, model, task, cwd, signal, timeout = 180000, edit = false, lean = false, tier }) {
-  if (!pi || !runtime || !model) throw Error("No local model available for parallel worker");
+export async function runLocalWorker({
+  pi,
+  runtime,
+  model,
+  task,
+  cwd,
+  signal,
+  timeout = 180000,
+  edit = false,
+  lean = false,
+  tier,
+}) {
+  if (!pi || !runtime || !model)
+    throw Error("No local model available for parallel worker");
   signal?.throwIfAborted();
   const realCwd = await fs.realpath(cwd);
   const defs = [
@@ -98,7 +124,9 @@ export async function runLocalWorker({ pi, runtime, model, task, cwd, signal, ti
     defs.push(
       pi.createWriteToolDefinition(realCwd),
       pi.createEditToolDefinition(realCwd),
-      windows ? pi.createPowerShellToolDefinition(realCwd) : pi.createBashToolDefinition(realCwd),
+      windows
+        ? pi.createPowerShellToolDefinition(realCwd)
+        : pi.createBashToolDefinition(realCwd),
     );
   }
   const customTools = [
@@ -109,7 +137,11 @@ export async function runLocalWorker({ pi, runtime, model, task, cwd, signal, ti
           const target = path.resolve(realCwd, args.path || ".");
           const real = await fs.realpath(target);
           const rel = path.relative(realCwd, real);
-          if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
+          if (
+            rel === ".." ||
+            rel.startsWith(".." + path.sep) ||
+            path.isAbsolute(rel)
+          ) {
             throw Error("Path outside worker directory is blocked");
           }
           args = { ...args, path: real };
@@ -152,7 +184,8 @@ export async function runLocalWorker({ pi, runtime, model, task, cwd, signal, ti
   let toolCount = 0;
   session.subscribe((e) => {
     if (e.type === "tool_execution_start") toolCount++;
-    if (e.type === "message_end" && e.message?.role === "assistant") lastAssistant = e.message;
+    if (e.type === "message_end" && e.message?.role === "assistant")
+      lastAssistant = e.message;
   });
 
   try {
@@ -162,7 +195,8 @@ export async function runLocalWorker({ pi, runtime, model, task, cwd, signal, ti
     if (lastAssistant?.errorMessage) throw Error(lastAssistant.errorMessage);
     const reply = assistantText(lastAssistant).trim();
     if (reply) return reply.slice(0, 32000);
-    if (toolCount > 0) return `Completed ${toolCount} tool action(s) in ${path.basename(realCwd)}.`;
+    if (toolCount > 0)
+      return `Completed ${toolCount} tool action(s) in ${path.basename(realCwd)}.`;
     throw Error("Local worker returned no output");
   } finally {
     clearTimeout(timer);
@@ -186,7 +220,9 @@ async function cliMain() {
   const wantModel = flag("model", "");
   const rawTasks = flag("tasks", "");
   if (!rawTasks) {
-    console.error("Usage: node desktop/local-worker.mjs --cwd <dir> --mode review|edit [--tier fast|balanced|deep] [--model swift/qwen4-team] --tasks '[{\"task\":\"...\"}]'");
+    console.error(
+      'Usage: node desktop/local-worker.mjs --cwd <dir> --mode review|edit [--tier fast|balanced|deep] [--model swift/qwen4-team] --tasks \'[{"task":"..."}]\'',
+    );
     process.exit(2);
   }
   const tasks = JSON.parse(rawTasks);
@@ -195,26 +231,63 @@ async function cliMain() {
   }
 
   let pi;
-  const bundled = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../node_modules/@earendil-works/pi-coding-agent/dist/bundle/index.js");
+  const bundled = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../node_modules/@earendil-works/pi-coding-agent/dist/bundle/index.js",
+  );
   if (existsSync(bundled)) {
     pi = await import(pathToFileURL(bundled).href);
   } else {
     const root = path.join(homedir(), ".pi/agent/install");
-    const ver = (await fs.readFile(path.join(root, "current-version"), "utf8")).trim();
-    pi = await import(pathToFileURL(path.join(root, "releases", ver, "node_modules/@earendil-works/pi-coding-agent/dist/index.js")).href);
+    const ver = (
+      await fs.readFile(path.join(root, "current-version"), "utf8")
+    ).trim();
+    pi = await import(
+      pathToFileURL(
+        path.join(
+          root,
+          "releases",
+          ver,
+          "node_modules/@earendil-works/pi-coding-agent/dist/index.js",
+        ),
+      ).href
+    );
   }
   const runtime = await pi.ModelRuntime.create();
   const avail = new Map();
-  for (const m of await runtime.getAvailable()) avail.set(`${m.provider}/${m.id}`, m);
-  const picked = wantModel && avail.has(wantModel) ? { key: wantModel, model: avail.get(wantModel) } : pickLocalModel(avail);
-  if (!picked) throw Error("No local model configured in ~/.pi/agent/models.json");
+  for (const m of await runtime.getAvailable())
+    avail.set(`${m.provider}/${m.id}`, m);
+  const picked =
+    wantModel && avail.has(wantModel)
+      ? { key: wantModel, model: avail.get(wantModel) }
+      : pickLocalModel(avail);
+  if (!picked)
+    throw Error("No local model configured in ~/.pi/agent/models.json");
 
   const t0 = Date.now();
   if (mode === "edit") {
     const { implementationTool } = await import("./worktrees.mjs");
     const localRunner = (task, dir, signal, timeout, edit, lean, t) =>
-      runLocalWorker({ pi, runtime, model: picked.model, task, cwd: dir, signal, timeout, edit, lean, tier: t || tier });
-    const tool = implementationTool(["local"], cwd, async () => {}, () => {}, true, localRunner);
+      runLocalWorker({
+        pi,
+        runtime,
+        model: picked.model,
+        task,
+        cwd: dir,
+        signal,
+        timeout,
+        edit,
+        lean,
+        tier: t || tier,
+      });
+    const tool = implementationTool(
+      ["local"],
+      cwd,
+      async () => {},
+      () => {},
+      true,
+      localRunner,
+    );
     const out = await tool.execute(
       "cli",
       {
@@ -229,7 +302,13 @@ async function cliMain() {
       undefined,
     );
     const parsed = JSON.parse(out.content[0].text);
-    console.log(JSON.stringify({ model: picked.key, ms: Date.now() - t0, ...parsed }, null, 2));
+    console.log(
+      JSON.stringify(
+        { model: picked.key, ms: Date.now() - t0, ...parsed },
+        null,
+        2,
+      ),
+    );
   } else {
     const reports = await Promise.all(
       tasks.map(async (x, i) => {
@@ -249,15 +328,29 @@ async function cliMain() {
           });
           return { worker: i + 1, ok: true, ms: Date.now() - s0, report: text };
         } catch (e) {
-          return { worker: i + 1, ok: false, ms: Date.now() - s0, error: e.message };
+          return {
+            worker: i + 1,
+            ok: false,
+            ms: Date.now() - s0,
+            error: e.message,
+          };
         }
       }),
     );
-    console.log(JSON.stringify({ model: picked.key, ms: Date.now() - t0, reports }, null, 2));
+    console.log(
+      JSON.stringify(
+        { model: picked.key, ms: Date.now() - t0, reports },
+        null,
+        2,
+      ),
+    );
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   cliMain().catch((e) => {
     console.error(JSON.stringify({ error: e.message }));
     process.exit(1);

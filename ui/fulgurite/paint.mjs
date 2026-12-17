@@ -6,11 +6,31 @@
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lin = (c) => Math.pow(c / 255, 2.2);
 const rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mix = (a, b, t) => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
 
 const LIGHT = {
-  dark: { dir: [-0.8, -0.36, 0.52], color: [1, 0.9, 0.78], power: 1.6, ambient: [0.018, 0.02, 0.026], shadow: [0, 0, 0], cast: 0.82, contact: 0.6 },
-  light: { dir: [-0.74, -0.42, 0.6], color: [1, 0.985, 0.96], power: 1.08, ambient: [0.17, 0.175, 0.19], shadow: [44, 34, 26], cast: 0.4, contact: 0.36 },
+  dark: {
+    dir: [-0.8, -0.36, 0.52],
+    color: [1, 0.9, 0.78],
+    power: 1.6,
+    ambient: [0.018, 0.02, 0.026],
+    shadow: [0, 0, 0],
+    cast: 0.82,
+    contact: 0.6,
+  },
+  light: {
+    dir: [-0.74, -0.42, 0.6],
+    color: [1, 0.985, 0.96],
+    power: 1.08,
+    ambient: [0.17, 0.175, 0.19],
+    shadow: [44, 34, 26],
+    cast: 0.4,
+    contact: 0.36,
+  },
 };
 // Sand that fused. Pale quartz and bone, tan, a few dark and iron-stained grains.
 const BONE = rgb(208, 200, 182),
@@ -28,7 +48,11 @@ const MELT = rgb(30, 35, 32),
   CHAR = rgb(24, 19, 16);
 
 function cell(x, y, k, seed) {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 1274126177) + seed;
+  let h =
+    Math.imul(x, 374761393) +
+    Math.imul(y, 668265263) +
+    Math.imul(k, 1274126177) +
+    seed;
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
@@ -47,7 +71,10 @@ function noise(x, y, k, seed) {
     d = cell(xi + 1, yi + 1, k, seed);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const fbm = (x, y, k, seed) => 0.55 * noise(x, y, k, seed) + 0.3 * noise(x * 2.07 + 3.1, y * 2.07 + 7.7, k, seed) + 0.15 * noise(x * 4.3 + 1.3, y * 4.3 + 2.9, k, seed);
+const fbm = (x, y, k, seed) =>
+  0.55 * noise(x, y, k, seed) +
+  0.3 * noise(x * 2.07 + 3.1, y * 2.07 + 7.7, k, seed) +
+  0.15 * noise(x * 4.3 + 1.3, y * 4.3 + 2.9, k, seed);
 
 function boxBlur(src, W, H, r) {
   const tmp = new Float32Array(src.length),
@@ -59,7 +86,8 @@ function boxBlur(src, W, H, r) {
     for (let x = -r; x <= r; x++) acc += src[row + clamp(x, 0, W - 1)];
     for (let x = 0; x < W; x++) {
       tmp[row + x] = acc * norm;
-      acc += src[row + Math.min(W - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+      acc +=
+        src[row + Math.min(W - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
     }
   }
   for (let x = 0; x < W; x++) {
@@ -67,7 +95,9 @@ function boxBlur(src, W, H, r) {
     for (let y = -r; y <= r; y++) acc += tmp[clamp(y, 0, H - 1) * W + x];
     for (let y = 0; y < H; y++) {
       out[y * W + x] = acc * norm;
-      acc += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x];
+      acc +=
+        tmp[Math.min(H - 1, y + r + 1) * W + x] -
+        tmp[Math.max(0, y - r) * W + x];
     }
   }
   return out;
@@ -102,6 +132,8 @@ function grain(x, y, pitch, k, seed, out) {
   out[2] = tone;
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
+// biome-ignore lint/nursery/noExcessiveStatementsPerFunction: grandfathered, to be split
 export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
   const W = placed.width,
     H = placed.height,
@@ -168,8 +200,16 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
 
   for (const b of placed.beads) {
     const pad = b.r + 1;
-    for (let y = Math.max(0, Math.floor(b.y - pad)); y <= Math.min(H - 1, Math.ceil(b.y + pad)); y++)
-      for (let x = Math.max(0, Math.floor(b.x - pad)); x <= Math.min(W - 1, Math.ceil(b.x + pad)); x++) {
+    for (
+      let y = Math.max(0, Math.floor(b.y - pad));
+      y <= Math.min(H - 1, Math.ceil(b.y + pad));
+      y++
+    )
+      for (
+        let x = Math.max(0, Math.floor(b.x - pad));
+        x <= Math.min(W - 1, Math.ceil(b.x + pad));
+        x++
+      ) {
         const dx = x + 0.5 - b.x,
           dy = y + 0.5 - b.y,
           d2 = dx * dx + dy * dy,
@@ -198,8 +238,16 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
     const nx = -cut.dy,
       ny = cut.dx;
     const pad = R + run + 2;
-    for (let y = Math.max(0, Math.floor(cut.y - pad)); y <= Math.min(H - 1, Math.ceil(cut.y + pad)); y++)
-      for (let x = Math.max(0, Math.floor(cut.x - pad)); x <= Math.min(W - 1, Math.ceil(cut.x + pad)); x++) {
+    for (
+      let y = Math.max(0, Math.floor(cut.y - pad));
+      y <= Math.min(H - 1, Math.ceil(cut.y + pad));
+      y++
+    )
+      for (
+        let x = Math.max(0, Math.floor(cut.x - pad));
+        x <= Math.min(W - 1, Math.ceil(cut.x + pad));
+        x++
+      ) {
         const qx = x + 0.5 - cut.x,
           qy = y + 0.5 - cut.y;
         const a = qx * cut.dx + qy * cut.dy,
@@ -236,16 +284,36 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
         const r = rad[i];
         const amp = clamp(r / (7 * px), 0.3, 1);
         // Melt runs along the tube like a glaze, in streaks, thickest where the heat was.
-        const streak = fbm(axial[i] / (r * 3.4 + 2 * px) + 7.3, cross[i] * 1.7 + 3.1, 41, seed);
-        const glassy = clamp((heat[i] * 1.05 + (streak - 0.5) * 1.35 - 0.46) * 3.4, 0, 1);
+        const streak = fbm(
+          axial[i] / (r * 3.4 + 2 * px) + 7.3,
+          cross[i] * 1.7 + 3.1,
+          41,
+          seed,
+        );
+        const glassy = clamp(
+          (heat[i] * 1.05 + (streak - 0.5) * 1.35 - 0.46) * 3.4,
+          0,
+          1,
+        );
         melt[i] = glassy;
         tone[i] = g[2];
-        if (g[0] > 0) fine[i] = Math.sqrt(g[0]) * g[1] * 0.75 * amp * (1 - 0.85 * glassy);
+        if (g[0] > 0)
+          fine[i] = Math.sqrt(g[0]) * g[1] * 0.75 * amp * (1 - 0.85 * glassy);
         grain(x + 0.5, y + 0.5, coarse, 23, seed, n2);
-        if (n2[0] > 0) form[i] += Math.sqrt(n2[0]) * n2[1] * 0.32 * amp * (1 - 0.8 * glassy);
-        form[i] += (fbm(x / (9 * px), y / (9 * px), 61, seed) - 0.5) * r * 0.18 * (1 - 0.65 * glassy);
+        if (n2[0] > 0)
+          form[i] += Math.sqrt(n2[0]) * n2[1] * 0.32 * amp * (1 - 0.8 * glassy);
+        form[i] +=
+          (fbm(x / (9 * px), y / (9 * px), 61, seed) - 0.5) *
+          r *
+          0.18 *
+          (1 - 0.65 * glassy);
         const s = cross[i];
-        if (s > -1 && s < 1) form[i] += r * 0.04 * Math.cos(6 * Math.asin(s) + axial[i] / (r * 2.4 + 1)) * Math.sqrt(1 - s * s);
+        if (s > -1 && s < 1)
+          form[i] +=
+            r *
+            0.04 *
+            Math.cos(6 * Math.asin(s) + axial[i] / (r * 2.4 + 1)) *
+            Math.sqrt(1 - s * s);
       } else if (g[0] > 0.2 && g[2] < 0.6 && g[0] > e / reach) {
         mat[i] = 1;
         fine[i] = Math.sqrt(g[0]) * g[1] * 0.7;
@@ -260,8 +328,16 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
   // Blisters: drops of clear glass that boiled out of the hottest stretches.
   for (const b of placed.blisters || []) {
     const pad = b.r + 1;
-    for (let y = Math.max(0, Math.floor(b.y - pad)); y <= Math.min(H - 1, Math.ceil(b.y + pad)); y++)
-      for (let x = Math.max(0, Math.floor(b.x - pad)); x <= Math.min(W - 1, Math.ceil(b.x + pad)); x++) {
+    for (
+      let y = Math.max(0, Math.floor(b.y - pad));
+      y <= Math.min(H - 1, Math.ceil(b.y + pad));
+      y++
+    )
+      for (
+        let x = Math.max(0, Math.floor(b.x - pad));
+        x <= Math.min(W - 1, Math.ceil(b.x + pad));
+        x++
+      ) {
         const i = y * W + x;
         if (mat[i] !== 1 || cov[i] < 1) continue;
         const dx = x + 0.5 - b.x,
@@ -345,7 +421,11 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
         }
       }
       const contact = clamp(far[i] / (9 * px), 0, 1);
-      const ground = clamp((1 - lit) * light.cast + contact * light.contact * 0.6, 0, 0.92);
+      const ground = clamp(
+        (1 - lit) * light.cast + contact * light.contact * 0.6,
+        0,
+        0.92,
+      );
       const c = cov[i];
       const o = i * 4;
       if (c <= 0) {
@@ -355,7 +435,8 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
         data[o + 3] = ground * 255;
         continue;
       }
-      const hx = (shape[x < W - 1 ? i + 1 : i] - shape[x > 0 ? i - 1 : i]) * 0.5,
+      const hx =
+          (shape[x < W - 1 ? i + 1 : i] - shape[x > 0 ? i - 1 : i]) * 0.5,
         hy = (shape[y < H - 1 ? i + W : i] - shape[y > 0 ? i - W : i]) * 0.5;
       const nl = Math.hypot(hx, hy, 1);
       const nx = -hx / nl,
@@ -364,7 +445,13 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
       const ndl = nx * L[0] + ny * L[1] + nz * L[2];
       const diff = Math.max(0, (ndl + 0.1) / 1.1);
       const ndh = Math.max(0, nx * Hx + ny * Hy + nz * Hz);
-      const occ = clamp(1 - 0.5 * clamp((near[i] - height[i]) / (2.2 * px), 0, 1) - 0.34 * clamp((far[i] - height[i]) / (12 * px), 0, 1), 0.12, 1);
+      const occ = clamp(
+        1 -
+          0.5 * clamp((near[i] - height[i]) / (2.2 * px), 0, 1) -
+          0.34 * clamp((far[i] - height[i]) / (12 * px), 0, 1),
+        0.12,
+        1,
+      );
       const m = mat[i];
       let alb,
         ks = 0.06,
@@ -385,7 +472,11 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
         shine = 80;
       } else {
         const tn = tone[i];
-        const base = mix(BONE, TAN, fbm(x / (34 * px), y / (34 * px), 71, seed));
+        const base = mix(
+          BONE,
+          TAN,
+          fbm(x / (34 * px), y / (34 * px), 71, seed),
+        );
         const sand = mix(base, GRAINS.find(([p]) => tn <= p)[1], 0.38);
         const glassy = melt[i];
         alb = mix(sand, MELT, glassy * 0.92);
@@ -400,10 +491,15 @@ export function* paint(placed, { dark = true, px = 1, seed = 7 } = {}) {
       const spec = ks * Math.pow(ndh, shine) * lit;
       const fres = rim * Math.pow(1 - nz, 2.5);
       for (let k = 0; k < 3; k++)
-        out[k] = aces(alb[k] * (light.ambient[k] * occ + lc[k] * diff * lit * (0.5 + 0.5 * occ)) + (spec + fres * 0.4) * lc[k]);
+        out[k] = aces(
+          alb[k] *
+            (light.ambient[k] * occ + lc[k] * diff * lit * (0.5 + 0.5 * occ)) +
+            (spec + fres * 0.4) * lc[k],
+        );
       const speck = (cell(x, y, 97, seed) - 0.5) * 3;
       const a = c + ground * (1 - c);
-      for (let k = 0; k < 3; k++) data[o + k] = ((out[k] + speck) * c + sh[k] * ground * (1 - c)) / a;
+      for (let k = 0; k < 3; k++)
+        data[o + k] = ((out[k] + speck) * c + sh[k] * ground * (1 - c)) / a;
       data[o + 3] = a * 255;
     }
     if (y % 20 === 19) yield;

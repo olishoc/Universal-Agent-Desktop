@@ -1,8 +1,8 @@
-import { cacheGap } from '../scripts/cache-gap.mjs';
+import { cacheGap } from "../scripts/cache-gap.mjs";
 
 export function percentLabel(value) {
-  if (value == null || !Number.isFinite(value)) return '—';
-  if (value > 0 && value < 0.05) return '<0.1%';
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (value > 0 && value < 0.05) return "<0.1%";
   return `${Number(value.toFixed(1))}%`;
 }
 
@@ -11,12 +11,22 @@ function bucket() {
 }
 
 export function usageTotals(rows) {
-  const totals = { ...bucket(), tokens: 0, calls: 0, omitted: 0, reasoning: 0,
-    turn: bucket(), activeLosses: 0, idleLosses: 0, compacted: 0 };
-  let previous, compacted = false;
+  const totals = {
+    ...bucket(),
+    tokens: 0,
+    calls: 0,
+    omitted: 0,
+    reasoning: 0,
+    turn: bucket(),
+    activeLosses: 0,
+    idleLosses: 0,
+    compacted: 0,
+  };
+  let previous,
+    compacted = false;
   for (const row of rows) {
-    if (row.role === 'user') totals.turn = bucket();
-    if (row.role === 'summary') compacted = true;
+    if (row.role === "user") totals.turn = bucket();
+    if (row.role === "summary") compacted = true;
     totals.tokens += row.tokens || 0;
     if (row.inference) {
       totals.calls++;
@@ -39,10 +49,10 @@ export function usageTotals(rows) {
     const key = `${row.provider}/${row.model}`;
     const time = row.timestamp;
     const reason = cacheGap(previous, { ...m, key, time, compacted });
-    if (reason === 'active') totals.activeLosses++;
-    if (reason === 'idle') totals.idleLosses++;
-    if (reason === 'compaction') totals.compacted++;
-    previous = {key, time, size, context: m.context};
+    if (reason === "active") totals.activeLosses++;
+    if (reason === "idle") totals.idleLosses++;
+    if (reason === "compaction") totals.compacted++;
+    previous = { key, time, size, context: m.context };
     compacted = false;
   }
   return totals;

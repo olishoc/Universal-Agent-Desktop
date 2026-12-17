@@ -1,7 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { grow, hash, kindOf, markPath, place, rng, shapeFromRows, silhouette, tally } from "./fulgurite/grow.mjs";
+import {
+  grow,
+  hash,
+  kindOf,
+  markPath,
+  place,
+  rng,
+  shapeFromRows,
+  silhouette,
+  tally,
+} from "./fulgurite/grow.mjs";
 import { paint } from "./fulgurite/paint.mjs";
-import { sections, branchAt, thinSection } from './fulgurite/section.mjs';
+import { sections, branchAt, thinSection } from "./fulgurite/section.mjs";
 
 // Each finished session leaves the glass its work formed (ui/fulgurite). This file shows it:
 // the specimen on the home screen with its label, the small silhouettes in the sidebar, and
@@ -31,7 +41,9 @@ export function loadShape(id, version) {
 }
 
 export function useShape(id, version) {
-  const [shape, setShape] = useState(() => (id && shapes.get(id)?.shape) || null);
+  const [shape, setShape] = useState(
+    () => (id && shapes.get(id)?.shape) || null,
+  );
   useEffect(() => {
     if (!id) return setShape(null);
     let live = true;
@@ -51,7 +63,8 @@ const developed = new Map();
 function keep(key, value, small) {
   developed.delete(key);
   developed.set(key, { ...value, small });
-  const limit = (s) => [...developed.values()].filter((v) => v.small === s).length;
+  const limit = (s) =>
+    [...developed.values()].filter((v) => v.small === s).length;
   for (const [k, v] of developed) {
     if (limit(v.small) <= (v.small ? 48 : 4)) continue;
     developed.delete(k);
@@ -71,7 +84,11 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      setSize((s) => (s && Math.abs(s.w - r.width) < 3 && Math.abs(s.h - r.height) < 3 ? s : { w: Math.round(r.width), h: Math.round(r.height) }));
+      setSize((s) =>
+        s && Math.abs(s.w - r.width) < 3 && Math.abs(s.h - r.height) < 3
+          ? s
+          : { w: Math.round(r.width), h: Math.round(r.height) },
+      );
     };
     measure();
     const watch = new ResizeObserver(measure);
@@ -81,7 +98,11 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
   useEffect(() => {
     if (!shape || !size || size.w < 60 || size.h < 60) return;
     // Sharp on dense screens, but never more than ~1.7 million pixels to develop.
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1.7e6 / (size.w * size.h)));
+    const ratio = Math.min(
+      window.devicePixelRatio || 1,
+      1.5,
+      Math.sqrt(1.7e6 / (size.w * size.h)),
+    );
     const W = Math.round(size.w * ratio),
       H = Math.round(size.h * ratio);
     const key = `${shape.id}:${hash(JSON.stringify(shape.events))}:${W}x${H}:${dark}:${small}`;
@@ -97,15 +118,26 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
       // Where the strike entered (the broken top end), for the first-opening glow.
       const box = frame.current?.getBoundingClientRect();
       if (box && entry && !small) {
-        document.documentElement.style.setProperty("--strike-x", Math.round(box.left + entry.x / ratio) + "px");
-        document.documentElement.style.setProperty("--strike-y", Math.round(box.top + entry.y / ratio) + "px");
+        document.documentElement.style.setProperty(
+          "--strike-x",
+          Math.round(box.left + entry.x / ratio) + "px",
+        );
+        document.documentElement.style.setProperty(
+          "--strike-y",
+          Math.round(box.top + entry.y / ratio) + "px",
+        );
       }
     };
     const hit = developed.get(key);
     if (hit) return show(hit);
     let cancelled = false,
       timer = 0;
-    const placed = place(grow(shape), W, H, small ? { margin: 0.07, maxRadius: 0.085 } : undefined);
+    const placed = place(
+      grow(shape),
+      W,
+      H,
+      small ? { margin: 0.07, maxRadius: 0.085 } : undefined,
+    );
     const last = placed.segs.filter((s) => s.role === "trunk").at(-1);
     const run = paint(placed, { dark, px: Math.min(W, H) / 600, seed: 7 });
     const step = () => {
@@ -113,7 +145,12 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
       for (;;) {
         const next = run.next();
         if (next.done) {
-          const value = { image: next.value, end: last && { x: last.bx, y: last.by }, entry: placed.cut, geometry: small ? undefined : placed };
+          const value = {
+            image: next.value,
+            end: last && { x: last.bx, y: last.by },
+            entry: placed.cut,
+            geometry: small ? undefined : placed,
+          };
           keep(key, value, small);
           if (!cancelled) show(value);
           return;
@@ -131,8 +168,16 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
   return (
     <div className="specimen" ref={frame} data-ready={ready || undefined}>
       <canvas ref={canvas} aria-hidden="true" />
-      {plate && onOpen && <SectionView plate={plate} dark={dark} onOpen={onOpen} />}
-      {tip && hot && <i className="ember" data-state={hot} style={{ left: tip.x, top: tip.y }} />}
+      {plate && onOpen && (
+        <SectionView plate={plate} dark={dark} onOpen={onOpen} />
+      )}
+      {tip && hot && (
+        <i
+          className="ember"
+          data-state={hot}
+          style={{ left: tip.x, top: tip.y }}
+        />
+      )}
     </div>
   );
 }
@@ -140,46 +185,111 @@ export function Specimen({ shape, dark, hot, small = false, onOpen }) {
 function SectionView({ plate: { geometry, cuts }, dark, onOpen }) {
   const [selected, select] = useState(null);
   const [hover, setHover] = useState(null);
-  const lens = useRef(null), toggle = useRef(null);
-  const index = Math.max(0, cuts.findIndex(c => c.key === selected));
+  const lens = useRef(null),
+    toggle = useRef(null);
+  const index = Math.max(
+    0,
+    cuts.findIndex((c) => c.key === selected),
+  );
   const active = selected ? cuts[index] : null;
-  const marker = cuts.find(c => c.key === hover) || active;
+  const marker = cuts.find((c) => c.key === hover) || active;
   useLayoutEffect(() => {
-    if (active) thinSection(lens.current.getContext('2d'), active, dark);
+    if (active) thinSection(lens.current.getContext("2d"), active, dark);
   }, [active, dark]);
-  function close() { select(null); setHover(null); toggle.current?.focus({ preventScroll: true }); }
-  function step(n) { select(cuts[(index + n + cuts.length) % cuts.length].key); }
+  function close() {
+    select(null);
+    setHover(null);
+    toggle.current?.focus({ preventScroll: true });
+  }
+  function step(n) {
+    select(cuts[(index + n + cuts.length) % cuts.length].key);
+  }
   useEffect(() => {
     if (!selected) return;
     function escape(e) {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.stopPropagation(); close(); }
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+        e.stopPropagation();
+        close();
+      }
     }
-    window.addEventListener('keydown', escape, true);
-    return () => window.removeEventListener('keydown', escape, true);
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
   }, [selected]);
   function hit(e) {
-    const box = e.currentTarget.getBoundingClientRect(), scale = geometry.width / box.width;
-    return branchAt(geometry, (e.clientX - box.left) * scale, (e.clientY - box.top) * geometry.height / box.height, scale * (e.pointerType === 'touch' ? 15 : 7));
+    const box = e.currentTarget.getBoundingClientRect(),
+      scale = geometry.width / box.width;
+    return branchAt(
+      geometry,
+      (e.clientX - box.left) * scale,
+      ((e.clientY - box.top) * geometry.height) / box.height,
+      scale * (e.pointerType === "touch" ? 15 : 7),
+    );
   }
   if (!cuts.length) return null;
-  return <>
-    <div className="section-hit" style={{ cursor: hover ? 'pointer' : undefined }}
-      onPointerMove={e => setHover(hit(e))} onPointerLeave={() => setHover(null)}
-      onClick={e => { const key = hit(e); if (key) { select(key); toggle.current?.focus({ preventScroll: true }); } }}>
-      {marker && <i style={{left: `${100 * marker.x / geometry.width}%`, top: `${100 * marker.y / geometry.height}%`}} />}
-    </div>
-    <div className="section-tools" onKeyDown={e => {
-      if (active && ['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); }
-    }}>
-      <button ref={toggle} aria-expanded={!!active} onClick={() => active ? close() : select(cuts[0].key)}>{active ? '← Back' : 'Inspect'}</button>
-      {active && <>
-        <canvas ref={lens} width="480" height="480" aria-hidden="true" />
-        <div aria-live="polite"><strong>{active.title}</strong>{active.facts}</div>
-        {cuts.length > 1 && <nav aria-label="Branches"><button aria-label="Previous branch" onClick={() => step(-1)}>←</button>{index + 1} / {cuts.length}<button aria-label="Next branch" onClick={() => step(1)}>→</button></nav>}
-        <button onClick={onOpen}>Open session ↗</button>
-      </>}
-    </div>
-  </>;
+  return (
+    <>
+      <div
+        className="section-hit"
+        style={{ cursor: hover ? "pointer" : undefined }}
+        onPointerMove={(e) => setHover(hit(e))}
+        onPointerLeave={() => setHover(null)}
+        onClick={(e) => {
+          const key = hit(e);
+          if (key) {
+            select(key);
+            toggle.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {marker && (
+          <i
+            style={{
+              left: `${(100 * marker.x) / geometry.width}%`,
+              top: `${(100 * marker.y) / geometry.height}%`,
+            }}
+          />
+        )}
+      </div>
+      <div
+        className="section-tools"
+        onKeyDown={(e) => {
+          if (active && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+            e.preventDefault();
+            step(e.key === "ArrowLeft" ? -1 : 1);
+          }
+        }}
+      >
+        <button
+          ref={toggle}
+          aria-expanded={!!active}
+          onClick={() => (active ? close() : select(cuts[0].key))}
+        >
+          {active ? "← Back" : "Inspect"}
+        </button>
+        {active && (
+          <>
+            <canvas ref={lens} width="480" height="480" aria-hidden="true" />
+            <div aria-live="polite">
+              <strong>{active.title}</strong>
+              {active.facts}
+            </div>
+            {cuts.length > 1 && (
+              <nav aria-label="Branches">
+                <button aria-label="Previous branch" onClick={() => step(-1)}>
+                  ←
+                </button>
+                {index + 1} / {cuts.length}
+                <button aria-label="Next branch" onClick={() => step(1)}>
+                  →
+                </button>
+              </nav>
+            )}
+            <button onClick={onOpen}>Open session ↗</button>
+          </>
+        )}
+      </div>
+    </>
+  );
 }
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -198,14 +308,22 @@ export function factsOf(t) {
 export function dateOf(ms) {
   const when = new Date(ms || Date.now());
   return (
-    when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) +
+    when.toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }) +
     ", " +
     when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
   );
 }
 export function Label({ shape, number, title, project, onTray }) {
   const no = onTray ? (
-    <button className="no" onClick={onTray} title="Every session in this project">
+    <button
+      className="no"
+      onClick={onTray}
+      title="Every session in this project"
+    >
       No. {number}
     </button>
   ) : (
@@ -240,8 +358,13 @@ export function Label({ shape, number, title, project, onTray }) {
 // The placard by the door: which collection this is, how many pieces it holds, since when.
 export function Placard({ project, sessions }) {
   if (!sessions?.length) return null;
-  const first = sessions.reduce((a, b) => ((b.created || b.modified) < (a.created || a.modified) ? b : a));
-  const since = new Date(first.created || first.modified).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const first = sessions.reduce((a, b) =>
+    (b.created || b.modified) < (a.created || a.modified) ? b : a,
+  );
+  const since = new Date(first.created || first.modified).toLocaleDateString(
+    undefined,
+    { day: "numeric", month: "short", year: "numeric" },
+  );
   return (
     <div className="placard">
       <strong>{project}</strong>
@@ -254,7 +377,10 @@ export function Placard({ project, sessions }) {
 
 // The folio: a conversation opens on its own catalogue entry, kept current as it grows.
 export function Folio({ rows, id, cwd, number, title, project }) {
-  const t = useMemo(() => tally(shapeFromRows(rows, { id, cwd })), [rows, id, cwd]);
+  const t = useMemo(
+    () => tally(shapeFromRows(rows, { id, cwd })),
+    [rows, id, cwd],
+  );
   if (!rows?.length) return null;
   return (
     <header className="folio">
@@ -270,14 +396,30 @@ export function Folio({ rows, id, cwd, number, title, project }) {
 
 // A turn's tool calls as a twig, in the same grammar as the trace, small enough to sit in a
 // line of type. `calls` are tool names; a trailing "!" marks a failed call.
-const TWIG = { read: 4.6, look: 3.6, edit: 5.4, shell: 4.4, web: 8, other: 2.6 };
+const TWIG = {
+  read: 4.6,
+  look: 3.6,
+  edit: 5.4,
+  shell: 4.4,
+  web: 8,
+  other: 2.6,
+};
 export function Twig({ calls, seed, running }) {
   const list = calls.filter(Boolean);
   const W = Math.round(Math.max(13, Math.min(58, 7 + list.length * 4.2))),
     H = 14;
-  const drawing = useMemo(() => drawTwig(list, String(seed || list.join()), W, H), [list.join(" "), seed, W]);
+  const drawing = useMemo(
+    () => drawTwig(list, String(seed || list.join()), W, H),
+    [list.join(" "), seed, W],
+  );
   return (
-    <svg className="twig" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+    <svg
+      className="twig"
+      width={W}
+      height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      aria-hidden="true"
+    >
       <path className="stem" d={drawing.stem} strokeWidth="1.25" />
       {drawing.branches.map((b, i) => (
         <path key={i} d={b.d} strokeWidth={b.w} />
@@ -285,7 +427,9 @@ export function Twig({ calls, seed, running }) {
       {drawing.beads.map((b, i) => (
         <circle key={i} className="bead" cx={b.x} cy={b.y} r="1.45" />
       ))}
-      {running && <circle className="tip" cx={drawing.tip.x} cy={drawing.tip.y} r="1.7" />}
+      {running && (
+        <circle className="tip" cx={drawing.tip.x} cy={drawing.tip.y} r="1.7" />
+      )}
     </svg>
   );
 }
@@ -301,10 +445,17 @@ function drawTwig(list, seed, W, H) {
   xs.push(W - 1.5);
   ys.push(mid + (r() - 0.5) * 2);
   const yAt = (x) => {
-    for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + ((ys[i] - ys[i - 1]) * (x - xs[i - 1])) / (xs[i] - xs[i - 1] || 1);
+    for (let i = 1; i < xs.length; i++)
+      if (x <= xs[i])
+        return (
+          ys[i - 1] +
+          ((ys[i] - ys[i - 1]) * (x - xs[i - 1])) / (xs[i] - xs[i - 1] || 1)
+        );
     return ys.at(-1);
   };
-  const stem = xs.map((x, i) => (i ? "L" : "M") + x.toFixed(1) + " " + ys[i].toFixed(1)).join("");
+  const stem = xs
+    .map((x, i) => (i ? "L" : "M") + x.toFixed(1) + " " + ys[i].toFixed(1))
+    .join("");
   const branches = [],
     beads = [];
   let side = r() < 0.5 ? 1 : -1;
@@ -350,13 +501,24 @@ export function Glyph({ id, version, state }) {
     return () => watch.disconnect();
   }, [seen]);
   const shape = useShape(seen ? id : null, version);
-  const drawn = useMemo(() => (shape ? silhouette(grow(shape), 18, 18) : null), [shape]);
+  const drawn = useMemo(
+    () => (shape ? silhouette(grow(shape), 18, 18) : null),
+    [shape],
+  );
   return (
-    <svg ref={ref} className="glyph" data-state={state || undefined} viewBox="0 0 18 18" aria-hidden="true">
+    <svg
+      ref={ref}
+      className="glyph"
+      data-state={state || undefined}
+      viewBox="0 0 18 18"
+      aria-hidden="true"
+    >
       {drawn?.paths.map((p) => (
         <path key={p.width} d={p.d} strokeWidth={p.width} />
       ))}
-      {drawn?.tip && state && <circle className="tipGlow" cx={drawn.tip.x} cy={drawn.tip.y} r="2.2" />}
+      {drawn?.tip && state && (
+        <circle className="tipGlow" cx={drawn.tip.x} cy={drawn.tip.y} r="2.2" />
+      )}
     </svg>
   );
 }
@@ -382,9 +544,14 @@ export function Trace({ id, rows, state }) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const top = thread.getBoundingClientRect().top;
-        const points = [...thread.querySelectorAll("details.turnTools, details.tool")]
+        const points = [
+          ...thread.querySelectorAll("details.turnTools, details.tool"),
+        ]
           .filter((el) => !el.parentElement.closest("details.turnTools"))
-          .map((el) => ({ y: el.getBoundingClientRect().top - top + 11, calls: (el.dataset.calls || "").split(" ").filter(Boolean) }));
+          .map((el) => ({
+            y: el.getBoundingClientRect().top - top + 11,
+            calls: (el.dataset.calls || "").split(" ").filter(Boolean),
+          }));
         const first = thread.querySelector("article.user");
         const start = first ? first.getBoundingClientRect().top - top + 6 : 0;
         setMarks({ start, points, height: thread.scrollHeight });
@@ -400,7 +567,14 @@ export function Trace({ id, rows, state }) {
   }, [rows]);
   const drawing = useMemo(() => marks && drawTrace(id, marks), [id, marks]);
   return (
-    <svg ref={ref} className="trace" data-state={state || undefined} width="46" height={marks?.height || 0} aria-hidden="true">
+    <svg
+      ref={ref}
+      className="trace"
+      data-state={state || undefined}
+      width="46"
+      height={marks?.height || 0}
+      aria-hidden="true"
+    >
       {drawing && (
         <>
           <path className="trunk" d={drawing.trunk} strokeWidth="2" />
@@ -410,7 +584,14 @@ export function Trace({ id, rows, state }) {
           {drawing.beads.map((b, i) => (
             <circle key={i} className="bead" cx={b.x} cy={b.y} r={b.r} />
           ))}
-          {state && <circle className="tip" cx={drawing.tip.x} cy={drawing.tip.y} r="2.6" />}
+          {state && (
+            <circle
+              className="tip"
+              cx={drawing.tip.x}
+              cy={drawing.tip.y}
+              r="2.6"
+            />
+          )}
         </>
       )}
     </svg>
@@ -429,10 +610,16 @@ function drawTrace(id, { start, points }) {
   const xs = ys.map((_, i) => 14 + (i ? (r() - 0.5) * 11 : 0));
   const xAt = (y) => {
     for (let i = 1; i < ys.length; i++)
-      if (y <= ys[i]) return xs[i - 1] + ((xs[i] - xs[i - 1]) * (y - ys[i - 1])) / (ys[i] - ys[i - 1] || 1);
+      if (y <= ys[i])
+        return (
+          xs[i - 1] +
+          ((xs[i] - xs[i - 1]) * (y - ys[i - 1])) / (ys[i] - ys[i - 1] || 1)
+        );
     return xs.at(-1);
   };
-  const trunk = ys.map((y, i) => (i ? "L" : "M") + xs[i].toFixed(1) + " " + y.toFixed(1)).join("");
+  const trunk = ys
+    .map((y, i) => (i ? "L" : "M") + xs[i].toFixed(1) + " " + y.toFixed(1))
+    .join("");
   const branches = [],
     beads = [];
   let side = 1;
@@ -490,16 +677,51 @@ export function Strike({ onDone }) {
   return (
     <div className="strike" data-phase={phase} aria-hidden="true">
       <i className="sky" />
-      <svg className="sand" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+      <svg
+        className="sand"
+        viewBox="0 0 1600 1000"
+        preserveAspectRatio="xMidYMid slice"
+      >
         <filter id="strike-sand" x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.0105 0.0017" numOctaves="2" seed="11" result="ripples" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="4" result="grains" />
-          <feComposite in="ripples" in2="grains" operator="arithmetic" k2="1" k3="0.11" result="ground" />
-          <feDiffuseLighting in="ground" surfaceScale="6.5" diffuseConstant="1.15" lightingColor="#efe3cc">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.0105 0.0017"
+            numOctaves="2"
+            seed="11"
+            result="ripples"
+          />
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.85"
+            numOctaves="1"
+            seed="4"
+            result="grains"
+          />
+          <feComposite
+            in="ripples"
+            in2="grains"
+            operator="arithmetic"
+            k2="1"
+            k3="0.11"
+            result="ground"
+          />
+          <feDiffuseLighting
+            in="ground"
+            surfaceScale="6.5"
+            diffuseConstant="1.15"
+            lightingColor="#efe3cc"
+          >
             <feDistantLight azimuth="190" elevation="15" />
           </feDiffuseLighting>
         </filter>
-        <rect x="-300" y="-300" width="2200" height="1600" filter="url(#strike-sand)" transform="rotate(-17 800 500)" />
+        <rect
+          x="-300"
+          y="-300"
+          width="2200"
+          height="1600"
+          filter="url(#strike-sand)"
+          transform="rotate(-17 800 500)"
+        />
       </svg>
       <i className="heat" />
     </div>
@@ -517,7 +739,9 @@ export function Tray({ sessions, dark, open, close }) {
     <section className="tray" aria-label="Every session in this project">
       <header>
         <button onClick={close}>← Back</button>
-        <span>{sessions.length} {sessions.length === 1 ? "session" : "sessions"}</span>
+        <span>
+          {sessions.length} {sessions.length === 1 ? "session" : "sessions"}
+        </span>
       </header>
       <div className="cells">
         {sessions.map((s) => (
@@ -534,7 +758,10 @@ function Cell({ session, dark, open }) {
   useEffect(() => {
     const el = ref.current;
     if (!el || seen) return;
-    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && (setSeen(true), watch.disconnect()), { rootMargin: "200px" });
+    const watch = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && (setSeen(true), watch.disconnect()),
+      { rootMargin: "200px" },
+    );
     watch.observe(el);
     return () => watch.disconnect();
   }, [seen]);
@@ -542,7 +769,12 @@ function Cell({ session, dark, open }) {
   const t = shape && tally(shape);
   const when = new Date(t?.started || session.created || session.modified);
   return (
-    <button ref={ref} className="cell" onClick={() => open(session)} title={session.title}>
+    <button
+      ref={ref}
+      className="cell"
+      onClick={() => open(session)}
+      title={session.title}
+    >
       <Specimen shape={shape} dark={dark} small />
       <span className="no">No. {session.number}</span>
       <strong>{session.title}</strong>

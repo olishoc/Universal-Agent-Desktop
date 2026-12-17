@@ -102,7 +102,19 @@
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-:root .app :is(button, .chip, .field, input, select, textarea, kbd, .secondary, .primary) {
+:root
+  .app
+  :is(
+    button,
+    .chip,
+    .field,
+    input,
+    select,
+    textarea,
+    kbd,
+    .secondary,
+    .primary
+  ) {
   border-radius: 2px !important;
 }
 /* Light is round. */
@@ -110,7 +122,9 @@
   border-radius: 50% !important;
 }
 :root .app .section-hit i {
-  box-shadow: 0 0 0 1px #211d16ad, inset 0 0 0 1px #211d16ad !important;
+  box-shadow:
+    0 0 0 1px #211d16ad,
+    inset 0 0 0 1px #211d16ad !important;
 }
 /* Engraved icons: thin, square-cut strokes. */
 :root .app svg.lucide {
@@ -291,7 +305,15 @@
 /* Top bar: a line of type. Toggles carry a small square, filled when on. */
 :root .app .top {
   height: 50px;
-  padding: 0 max(18px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 10px)) 0 18px;
+  padding: 0
+    max(
+      18px,
+      calc(
+        100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) +
+          10px
+      )
+    )
+    0 18px;
   gap: 2px;
   border-bottom: 1px solid var(--rule);
   background: none;
@@ -603,7 +625,11 @@
   cursor: pointer;
   color: var(--quiet);
 }
-:root .app .thread :is(details.turnTools, details.tool) > summary::-webkit-details-marker {
+:root
+  .app
+  .thread
+  :is(details.turnTools, details.tool)
+  > summary::-webkit-details-marker {
   display: none;
 }
 :root .app .thread :is(details.turnTools, details.tool) > summary:hover {
@@ -627,7 +653,14 @@
 :root .app .thread details.tool summary .success {
   color: var(--faint) !important;
 }
-:root .app .thread :is(.turnTools .error, details.tool .error, details.tool[data-kind="error"] summary strong) {
+:root
+  .app
+  .thread
+  :is(
+    .turnTools .error,
+    details.tool .error,
+    details.tool[data-kind="error"] summary strong
+  ) {
   color: var(--ink) !important;
   font-weight: 500;
 }
@@ -728,7 +761,10 @@ summary:hover .twig {
   color: var(--ink);
   font: 400 12px/1.5 var(--type);
 }
-:root .app :is(.thread, .writer, .dialogBody, .inspector, .splash) .warning::before {
+:root
+  .app
+  :is(.thread, .writer, .dialogBody, .inspector, .splash)
+  .warning::before {
   content: "";
   position: absolute;
   left: 11px;
@@ -1003,7 +1039,14 @@ summary:hover .twig {
   border-color: var(--ink) !important;
   background: var(--wash-strong) !important;
 }
-:root .app :is(.field, input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea):not(.composer textarea) {
+:root
+  .app
+  :is(
+    .field,
+    input:not([type="range"], [type="checkbox"], [type="radio"]),
+    select,
+    textarea
+  ):not(.composer textarea) {
   border: 1px solid var(--rule-strong);
   background: color-mix(in srgb, var(--ground) 70%, transparent);
   color: var(--ink);
@@ -1034,7 +1077,9 @@ summary:hover .twig {
   height: 8px !important;
   background: var(--faint) !important;
   transform: none !important;
-  transition: left 0.14s ease-out, background 0.14s;
+  transition:
+    left 0.14s ease-out,
+    background 0.14s;
 }
 :root .app .toggle[aria-checked="true"] {
   border-color: var(--ink) !important;
@@ -1211,7 +1256,10 @@ summary:hover .twig {
   background: none;
   border-bottom-color: var(--ink);
 }
-:root .app .inspector :is(.panel, .bench, .card, .meter, .cacheStats, .tiles > *) {
+:root
+  .app
+  .inspector
+  :is(.panel, .bench, .card, .meter, .cacheStats, .tiles > *) {
   border: 0 !important;
   border-top: 1px solid var(--rule) !important;
   background: none !important;
@@ -1271,8 +1319,19 @@ summary:hover .twig {
 /* ── Scenery: the landscape replaces the sand. The room stays the same ────────────── */
 .horizon::after {
   background:
-    linear-gradient(90deg, rgb(var(--veil) / 0.55), rgb(var(--veil) / 0.12) 34%, transparent 58%),
-    linear-gradient(to bottom, rgb(var(--veil) / 0.42), transparent 18%, transparent 58%, rgb(var(--veil) / 0.78)) !important;
+    linear-gradient(
+      90deg,
+      rgb(var(--veil) / 0.55),
+      rgb(var(--veil) / 0.12) 34%,
+      transparent 58%
+    ),
+    linear-gradient(
+      to bottom,
+      rgb(var(--veil) / 0.42),
+      transparent 18%,
+      transparent 58%,
+      rgb(var(--veil) / 0.78)
+    ) !important;
 }
 :root .app:has(.horizon) .sidebar {
   background: rgb(var(--veil) / 0.8) !important;
@@ -1281,7 +1340,11 @@ summary:hover .twig {
   background: rgb(var(--veil) / 0.9) !important;
 }
 :root .app:has(.horizon) .top {
-  background: linear-gradient(to bottom, rgb(var(--veil) / 0.5), rgb(var(--veil) / 0));
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--veil) / 0.5),
+    rgb(var(--veil) / 0)
+  );
   border-bottom-color: transparent;
 }
 :root .app:has(.horizon) .work.talk {
@@ -1483,7 +1546,12 @@ summary:hover .twig {
   width: 84px;
   height: 84px;
   border: 1px solid var(--rule-strong);
-  background: linear-gradient(90deg, var(--ink) calc(var(--p) * 1%), var(--rule) 0) left bottom / 100% 2px no-repeat !important;
+  background: linear-gradient(
+      90deg,
+      var(--ink) calc(var(--p) * 1%),
+      var(--rule) 0
+    )
+    left bottom / 100% 2px no-repeat !important;
 }
 :root .app .gauge b {
   font: 400 22px/1 var(--serif);
@@ -1498,7 +1566,12 @@ summary:hover .twig {
 :root .app:has(.horizon) .overlook .label {
   margin: -28px -40px;
   padding: 28px 40px;
-  background: radial-gradient(closest-side, rgb(var(--veil) / 0.62), rgb(var(--veil) / 0.3) 60%, transparent);
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--veil) / 0.62),
+    rgb(var(--veil) / 0.3) 60%,
+    transparent
+  );
 }
 /* The placard: the room's name and age. */
 .placard {
@@ -1530,7 +1603,12 @@ summary:hover .twig {
   gap: 22px;
   margin: -28px -40px;
   padding: 28px 40px;
-  background: radial-gradient(closest-side, rgb(var(--veil) / 0.62), rgb(var(--veil) / 0.3) 60%, transparent);
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--veil) / 0.62),
+    rgb(var(--veil) / 0.3) 60%,
+    transparent
+  );
 }
 :root .app:has(.horizon) .overlook .caption .label {
   margin: 0;

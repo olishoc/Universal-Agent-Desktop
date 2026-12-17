@@ -1,0 +1,3 @@
+# Commits that only reformat code. To use locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+eaa4a6ba9e764c362f7906cdf2eef6181185a2b9

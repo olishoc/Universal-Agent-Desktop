@@ -1,23 +1,23 @@
 // High-resolution 3D relief vistas with live WebGL2 animation and GPU particles.
 // Each scene pairs a supersampled offline 3D bake (scripts/scenes/) with a depth/mask
 // field texture (R = proximity depth, G = primary surface mask, B = secondary/sky mask).
-import fjordImg from '../fjord.webp';
-import fjordField from '../fjord-field.webp';
-import orbitImg from '../orbit.webp';
-import orbitField from '../orbit-field.webp';
-import shrineImg from '../shrine.webp';
-import shrineField from '../shrine-field.webp';
-import calderaImg from '../caldera.webp';
-import calderaField from '../caldera-field.webp';
-import karstImg from '../karst.webp';
-import karstField from '../karst-field.webp';
+import fjordImg from "../fjord.webp";
+import fjordField from "../fjord-field.webp";
+import orbitImg from "../orbit.webp";
+import orbitField from "../orbit-field.webp";
+import shrineImg from "../shrine.webp";
+import shrineField from "../shrine-field.webp";
+import calderaImg from "../caldera.webp";
+import calderaField from "../caldera-field.webp";
+import karstImg from "../karst.webp";
+import karstField from "../karst-field.webp";
 
 const LEGACY = {
-  aurora: 'fjord',
-  nebula: 'orbit',
-  rain: 'shrine',
-  ember: 'caldera',
-  canopy: 'karst',
+  aurora: "fjord",
+  nebula: "orbit",
+  rain: "shrine",
+  ember: "caldera",
+  canopy: "karst",
 };
 
 const reliefVertex = `#version 300 es
@@ -82,7 +82,9 @@ vec3 gradeScrim(vec3 col, vec3 zen, vec3 base, float dl, float sc) {
 `;
 
 // 1. Fjord — live rippling water, drifting multi-curtain aurora, rotating beacon beam, valley mist.
-const fjordFrag = fragCommon + `
+const fjordFrag =
+  fragCommon +
+  `
 vec3 liveAurora(vec2 p, float t, float dl) {
   if (dl > .95) return vec3(0.);
   float x = (p.x - .5) * 2.1 + t * .014;
@@ -173,7 +175,9 @@ void main() {
 }`;
 
 // 2. Orbit — twinkling deep-space starfield, drifting icy ring glints, subtle limb aura & rare meteor.
-const orbitFrag = fragCommon + `
+const orbitFrag =
+  fragCommon +
+  `
 void main() {
   vec2 p = clamp(uv, .001, .999);
   vec3 fld = texture(field, p).rgb;
@@ -236,7 +240,9 @@ void main() {
 }`;
 
 // 3. Shrine — 3D perspective expanding concentric raindrop ripples, lantern flicker, drifting mist.
-const shrineFrag = fragCommon + `
+const shrineFrag =
+  fragCommon +
+  `
 // Concentric expanding raindrop ripple height gradient on 3D projected water plane
 vec2 rainRipples(vec2 wp, float t, float scale) {
   vec2 g = wp * scale;
@@ -317,7 +323,9 @@ void main() {
 }`;
 
 // 4. Caldera — viscous advected molten lava flow, pulsing cliff under-glow, heat shimmer, drifting steam.
-const calderaFrag = fragCommon + `
+const calderaFrag =
+  fragCommon +
+  `
 vec3 lavaRamp(float t) {
   t = clamp(t, 0., 1.);
   vec3 c0 = vec3(.06, .01, .005);
@@ -383,7 +391,9 @@ void main() {
 }`;
 
 // 5. Karst — depth-gated flowing sea-of-cloud ribbons, volumetric dawn god-rays, rippled Li River.
-const karstFrag = fragCommon + `
+const karstFrag =
+  fragCommon +
+  `
 void main() {
   vec2 p = clamp(uv, .001, .999);
   vec3 fld = texture(field, p).rgb;
@@ -581,11 +591,46 @@ void main() {
 }`;
 
 const SCENES = {
-  fjord:   { img: fjordImg,   fld: fjordField,   frag: fjordFrag,   parallax: [0.0075, 0.0045], mode: 0, count: 220 },
-  orbit:   { img: orbitImg,   fld: orbitField,   frag: orbitFrag,   parallax: [0.0095, 0.0052], mode: 1, count: 120 },
-  shrine:  { img: shrineImg,  fld: shrineField,  frag: shrineFrag,  parallax: [0.0068, 0.0042], mode: 2, count: 320 },
-  caldera: { img: calderaImg, fld: calderaField, frag: calderaFrag, parallax: [0.0080, 0.0048], mode: 3, count: 280 },
-  karst:   { img: karstImg,   fld: karstField,   frag: karstFrag,   parallax: [0.0085, 0.0048], mode: 4, count: 180 },
+  fjord: {
+    img: fjordImg,
+    fld: fjordField,
+    frag: fjordFrag,
+    parallax: [0.0075, 0.0045],
+    mode: 0,
+    count: 220,
+  },
+  orbit: {
+    img: orbitImg,
+    fld: orbitField,
+    frag: orbitFrag,
+    parallax: [0.0095, 0.0052],
+    mode: 1,
+    count: 120,
+  },
+  shrine: {
+    img: shrineImg,
+    fld: shrineField,
+    frag: shrineFrag,
+    parallax: [0.0068, 0.0042],
+    mode: 2,
+    count: 320,
+  },
+  caldera: {
+    img: calderaImg,
+    fld: calderaField,
+    frag: calderaFrag,
+    parallax: [0.008, 0.0048],
+    mode: 3,
+    count: 280,
+  },
+  karst: {
+    img: karstImg,
+    fld: karstField,
+    frag: karstFrag,
+    parallax: [0.0085, 0.0048],
+    mode: 4,
+    count: 180,
+  },
 };
 
 export function hasReliefScene(name) {
@@ -594,20 +639,25 @@ export function hasReliefScene(name) {
 
 export function createReliefScene(canvas, rawName) {
   const cfg = SCENES[LEGACY[rawName] || rawName];
-  if (!cfg) throw Error('Unknown relief scene: ' + rawName);
-  const gl = canvas.getContext('webgl2', {
+  if (!cfg) throw Error("Unknown relief scene: " + rawName);
+  const gl = canvas.getContext("webgl2", {
     alpha: false,
     antialias: false,
     depth: true,
     stencil: false,
     preserveDrawingBuffer: false,
-    powerPreference: 'low-power',
+    powerPreference: "low-power",
   });
-  if (!gl) throw Error('WebGL 2 unavailable');
+  if (!gl) throw Error("WebGL 2 unavailable");
 
-  const textures = [], programs = [], images = [];
-  let disposed = false, loaded = 0, last = null, indices = null;
-  canvas.style.opacity = '0';
+  const textures = [],
+    programs = [],
+    images = [];
+  let disposed = false,
+    loaded = 0,
+    last = null,
+    indices = null;
+  canvas.style.opacity = "0";
 
   function dispose() {
     disposed = true;
@@ -615,22 +665,27 @@ export function createReliefScene(canvas, rawName) {
     for (const tex of textures) gl.deleteTexture(tex);
     for (const prg of programs) gl.deleteProgram(prg);
     if (indices) gl.deleteBuffer(indices);
-    canvas.style.opacity = '';
+    canvas.style.opacity = "";
   }
 
   function compile(vsSrc, fsSrc) {
     const prg = gl.createProgram();
     programs.push(prg);
-    for (const [type, src] of [[gl.VERTEX_SHADER, vsSrc], [gl.FRAGMENT_SHADER, fsSrc]]) {
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, vsSrc],
+      [gl.FRAGMENT_SHADER, fsSrc],
+    ]) {
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       gl.attachShader(prg, sh);
       gl.deleteShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(sh));
     }
     gl.linkProgram(prg);
-    if (!gl.getProgramParameter(prg, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prg));
+    if (!gl.getProgramParameter(prg, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(prg));
     return prg;
   }
 
@@ -641,7 +696,11 @@ export function createReliefScene(canvas, rawName) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.useProgram(prg);
     gl.uniform1i(gl.getUniformLocation(prg, name), unit);
@@ -651,8 +710,12 @@ export function createReliefScene(canvas, rawName) {
   let mainPrg, partPrg, uMain, uPart;
   function draw(t, x, y, dl = 0, sc = 0) {
     if (disposed) return;
-    if (loaded !== 2) { last = [t, x, y, dl, sc]; return; }
-    const w = canvas.width, h = canvas.height;
+    if (loaded !== 2) {
+      last = [t, x, y, dl, sc];
+      return;
+    }
+    const w = canvas.width,
+      h = canvas.height;
     const ratio = (w / h) * (9 / 16);
     gl.viewport(0, 0, w, h);
 
@@ -666,7 +729,11 @@ export function createReliefScene(canvas, rawName) {
     gl.useProgram(mainPrg);
     gl.uniform1f(uMain.clock, t);
     gl.uniform2f(uMain.eye, x, y);
-    gl.uniform2f(uMain.extent, 0.968 * Math.min(1, ratio), 0.968 * Math.min(1, 1 / ratio));
+    gl.uniform2f(
+      uMain.extent,
+      0.968 * Math.min(1, ratio),
+      0.968 * Math.min(1, 1 / ratio),
+    );
     gl.uniform2f(uMain.parallax, cfg.parallax[0], cfg.parallax[1]);
     gl.uniform1f(uMain.daylight, dl);
     gl.uniform1f(uMain.scrim, sc);
@@ -690,45 +757,83 @@ export function createReliefScene(canvas, rawName) {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
-    if (canvas.style.opacity !== '1') canvas.style.opacity = '1';
+    if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
   }
 
   try {
     mainPrg = compile(reliefVertex, cfg.frag);
     partPrg = compile(particleVertex, particleFragment);
-    const loc = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
-    uMain = loc(mainPrg, ['clock', 'eye', 'extent', 'parallax', 'daylight', 'scrim', 'resolution']);
-    uPart = loc(partPrg, ['clock', 'daylight', 'resolution', 'eye', 'mode']);
+    const loc = (p, names) =>
+      Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
+    uMain = loc(mainPrg, [
+      "clock",
+      "eye",
+      "extent",
+      "parallax",
+      "daylight",
+      "scrim",
+      "resolution",
+    ]);
+    uPart = loc(partPrg, ["clock", "daylight", "resolution", "eye", "mode"]);
 
     indices = gl.createBuffer();
     const faces = new Uint16Array(320 * 180 * 6);
     for (let j = 0, k = 0; j < 180; j++) {
       for (let i = 0; i < 320; i++) {
         const a = j * 321 + i;
-        faces[k++] = a; faces[k++] = a + 321; faces[k++] = a + 1;
-        faces[k++] = a + 1; faces[k++] = a + 321; faces[k++] = a + 322;
+        faces[k++] = a;
+        faces[k++] = a + 321;
+        faces[k++] = a + 1;
+        faces[k++] = a + 1;
+        faces[k++] = a + 321;
+        faces[k++] = a + 322;
       }
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
 
     // 256x256 tileable deterministic grain noise
-    bindTex(2, mainPrg, 'noise', gl.REPEAT, false);
+    bindTex(2, mainPrg, "noise", gl.REPEAT, false);
     let seed = 4219;
-    const grain = Uint8Array.from({ length: 65536 }, () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 24));
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, grain);
+    const grain = Uint8Array.from(
+      { length: 65536 },
+      () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 24,
+    );
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      256,
+      256,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      grain,
+    );
 
-    for (const [unit, url, name] of [[0, cfg.img, 'radiance'], [1, cfg.fld, 'field']]) {
+    for (const [unit, url, name] of [
+      [0, cfg.img, "radiance"],
+      [1, cfg.fld, "field"],
+    ]) {
       const img = new Image();
       images.push(img);
       img.onload = () => {
         if (disposed || gl.isContextLost()) return;
         bindTex(unit, mainPrg, name, gl.CLAMP_TO_EDGE, unit === 0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          img,
+        );
         if (unit === 0) gl.generateMipmap(gl.TEXTURE_2D);
         if (++loaded === 2 && last) draw(...last);
       };
-      img.onerror = () => { canvas.dataset.status = 'poster'; };
+      img.onerror = () => {
+        canvas.dataset.status = "poster";
+      };
       img.src = url;
     }
   } catch (err) {

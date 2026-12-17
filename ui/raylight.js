@@ -129,16 +129,24 @@ void main(){
 function kelvin(k) {
   const t = k / 100;
   const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
-  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
-  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  const g =
+    t <= 66
+      ? 99.4708025861 * Math.log(t) - 161.1195681661
+      : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b =
+    t >= 66
+      ? 255
+      : t <= 19
+        ? 0
+        : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
   return [r, g, b].map((v) => Math.min(255, Math.max(0, v)) / 255);
 }
 export const sources = {
-  claude:{k:3100,tint:[1,.63,.51],mix:.73},
-  gemini:{k:7200,tint:[.63,.58,1],mix:.8},
-  gpt:{k:6800,tint:[.37,.96,.87],mix:.88},
-  local:{k:8000,tint:[.39,.78,1],mix:.9},
-  none:{k:7400,tint:[.55,.71,1],mix:.88},
+  claude: { k: 3100, tint: [1, 0.63, 0.51], mix: 0.73 },
+  gemini: { k: 7200, tint: [0.63, 0.58, 1], mix: 0.8 },
+  gpt: { k: 6800, tint: [0.37, 0.96, 0.87], mix: 0.88 },
+  local: { k: 8000, tint: [0.39, 0.78, 1], mix: 0.9 },
+  none: { k: 7400, tint: [0.55, 0.71, 1], mix: 0.88 },
 };
 export function lampColor(source = "none") {
   const s = sources[source] || sources.none;
@@ -151,27 +159,40 @@ function program(gl, frag) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      throw Error(gl.getShaderInfoLog(s));
     return s;
   };
   const prog = gl.createProgram();
   gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
   gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, frag));
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+    throw Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 3, -1, -1, 3]),
+    gl.STATIC_DRAW,
+  );
   const loc = gl.getAttribLocation(prog, "v");
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ["R", "S", "T", "L", "LC", "E", "D", "N", "B", "P"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["R", "S", "T", "L", "LC", "E", "D", "N", "B", "P"])
+    U[n] = gl.getUniformLocation(prog, n);
   return U;
 }
 function context(canvas, frag) {
-  const gl = canvas?.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "low-power" });
+  const gl = canvas?.getContext("webgl2", {
+    antialias: false,
+    alpha: false,
+    depth: false,
+    stencil: false,
+    powerPreference: "low-power",
+  });
   if (!gl) return null;
   try {
     return { gl, U: program(gl, frag), canvas };
@@ -202,7 +223,8 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     props = new Float32Array(MAX * 2),
     gaps = new Float32Array(64);
   let count = 0,
-    frame = 0, timer = 0,
+    frame = 0,
+    timer = 0,
     last = 0,
     rafLast = 0,
     gapCount = 0,
@@ -218,9 +240,13 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     for (const el of document.querySelectorAll("[data-glass]")) {
       if (i >= MAX) break;
       const r = el.getBoundingClientRect();
-      if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight) continue;
+      if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight)
+        continue;
       const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-      rects.set([r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2], i * 4);
+      rects.set(
+        [r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2],
+        i * 4,
+      );
       props.set([radius, Number(el.dataset.glass) || 40], i * 2);
       i++;
     }
@@ -228,14 +254,19 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
   }
   function target(t) {
     const now = performance.now();
-    if (!state.still && state.pointer && now - lastMove < 3500) return state.pointer;
-    const busy = state.target > 0.5 && [...document.querySelectorAll("[data-lamp='work']")].pop();
+    if (!state.still && state.pointer && now - lastMove < 3500)
+      return state.pointer;
+    const busy =
+      state.target > 0.5 &&
+      [...document.querySelectorAll("[data-lamp='work']")].pop();
     const rest = busy || document.querySelector("[data-lamp='rest']");
     const r = rest?.getBoundingClientRect();
     // At rest the lamp hangs up and to the right of the composer, clear of the text it lights.
     const x = r ? r.left + r.width * (busy ? 0.5 : 0.68) : innerWidth * 0.6;
     const y = r ? r.top - (busy ? 40 : 170) : innerHeight * 0.3;
-    const sway = r ? Math.sin(t * 0.21) * r.width * 0.28 : Math.sin(t * 0.21) * innerWidth * 0.15;
+    const sway = r
+      ? Math.sin(t * 0.21) * r.width * 0.28
+      : Math.sin(t * 0.21) * innerWidth * 0.15;
     return [x + sway, y + Math.cos(t * 0.17) * 26];
   }
   function size(ctx, scale) {
@@ -255,7 +286,8 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     gl.uniform1f(U.S, s);
     gl.uniform1f(U.T, t);
     gl.uniform3f(U.L, ...state.lamp);
-    const boost = (state.dark ? 3.4 : 1.35) * (1 + 0.55 * state.energy + 0.9 * state.flash);
+    const boost =
+      (state.dark ? 3.4 : 1.35) * (1 + 0.55 * state.energy + 0.9 * state.flash);
     gl.uniform3f(U.LC, ...state.color.map((c) => Math.pow(c, 2.2) * boost));
     gl.uniform1f(U.E, Math.min(1, state.energy + state.flash));
     gl.uniform1f(U.D, state.dark);
@@ -279,7 +311,8 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
       if (gapCount >= gaps.length && gapCount % 32 === 0 && now > cooldown) {
         const sorted = Array.from(gaps).sort((a, b) => a - b);
         const median = sorted[gaps.length >> 1];
-        const dropped = sorted.filter((x) => x > median * 1.7).length / gaps.length;
+        const dropped =
+          sorted.filter((x) => x > median * 1.7).length / gaps.length;
         if ((dropped > 0.12 || median > 22) && state.scale > 0.18) {
           state.scale = Math.max(0.18, state.scale * 0.85);
           cooldown = now + 1500;
@@ -297,9 +330,17 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     const t = state.still ? 0 : (now - start) / 1000;
     if (n++ % 12 === 0 || state.still || !focused) measure();
     const [gx, gy] = target(t);
-    const k = state.still ? 1 : 1 - Math.exp(-dt / (state.pointer && now - lastMove < 3500 ? 160 : 900));
-    if (!window.getSelection()?.toString()) { state.lamp[0] += (gx - state.lamp[0]) * k; state.lamp[1] += (gy - state.lamp[1]) * k; }
-    state.lamp[2] = state.dark ? 380 + Math.sin(t * 0.3) * 40 - 60 * state.energy : 760;
+    const k = state.still
+      ? 1
+      : 1 -
+        Math.exp(-dt / (state.pointer && now - lastMove < 3500 ? 160 : 900));
+    if (!window.getSelection()?.toString()) {
+      state.lamp[0] += (gx - state.lamp[0]) * k;
+      state.lamp[1] += (gy - state.lamp[1]) * k;
+    }
+    state.lamp[2] = state.dark
+      ? 380 + Math.sin(t * 0.3) * 40 - 60 * state.energy
+      : 760;
     state.energy += (state.target - state.energy) * (1 - Math.exp(-dt / 700));
     state.flash *= Math.exp(-dt / 260);
     // CSS lighting vars repaint every glass panel, so they move in ~1% steps, not every frame.
@@ -307,7 +348,11 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
       const key = `${(state.lamp[0] / innerWidth).toFixed(2)} ${(state.lamp[1] / innerHeight).toFixed(2)} ${(Math.round(state.energy * 20) / 20).toFixed(2)}`;
       if (key !== sent) {
         sent = key;
-        onLight?.(state.lamp[0] / innerWidth, state.lamp[1] / innerHeight, state.energy);
+        onLight?.(
+          state.lamp[0] / innerWidth,
+          state.lamp[1] / innerHeight,
+          state.energy,
+        );
       }
     }
     draw(bench, devicePixelRatio * state.scale, t);
@@ -315,7 +360,8 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
   }
   function schedule() {
     clearTimeout(timer);
-    if (!frame && !document.hidden && !state.hibernating) frame = requestAnimationFrame(tick);
+    if (!frame && !document.hidden && !state.hibernating)
+      frame = requestAnimationFrame(tick);
   }
   const move = (e) => {
     state.pointer = [e.clientX, e.clientY];
@@ -333,8 +379,8 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
   };
   addEventListener("pointermove", move, { passive: true });
   addEventListener("resize", wake);
-  document.addEventListener('visibilitychange', wake);
-  addEventListener('focus', onFocus);
+  document.addEventListener("visibilitychange", wake);
+  addEventListener("focus", onFocus);
   schedule();
   return {
     set({ energy, dark, still, source, flash, live, hibernating }) {
@@ -357,11 +403,12 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     stop() {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange', wake);
-      removeEventListener('focus', onFocus);
+      document.removeEventListener("visibilitychange", wake);
+      removeEventListener("focus", onFocus);
       removeEventListener("pointermove", move);
       removeEventListener("resize", wake);
-      for (const c of [bench, glints]) c?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+      for (const c of [bench, glints])
+        c?.gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
 }

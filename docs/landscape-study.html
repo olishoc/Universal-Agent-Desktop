@@ -1,40 +1,338 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UAD · Landscape studies</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#10192b;color:#fff;font:14px system-ui}canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1}nav,footer{display:flex;align-items:center;gap:6px;position:fixed;left:4vw;right:4vw;top:5vh}button,section{font:inherit;color:inherit;border:1px solid #ffffff35;background:#091523aa;border-radius:24px;padding:10px 16px;cursor:pointer}button[aria-pressed=true]{background:#f7efdf;color:#151e30}nav button:last-child,footer span{margin-left:auto}main{width:min(640px,90vw);margin:21vh auto 0;text-align:center}h1{font-weight:450;font-size:clamp(28px,4vw,48px);letter-spacing:-.05em;text-shadow:0 2px 24px #061226}section{background:#091525ee;padding:22px;text-align:left;box-shadow:0 12px 50px #03112047;cursor:default}textarea{font:inherit;width:100%;border:0;background:none;color:white;resize:none}textarea::placeholder{color:#cad1df}footer{top:auto;bottom:5vh;font-size:11px;letter-spacing:.16em;text-transform:uppercase}section small{color:#aac1d7}button:hover{border-color:white}@media(max-width:520px){button{padding:8px;font-size:12px}footer{font-size:9px}}
-</style><canvas></canvas><nav><button aria-pressed="true">Blue hour</button><button>Last light</button><button>Hide UI</button><button>Pause</button></nav><main><h1>What should we make next?</h1><section><textarea rows="3" placeholder="Describe a change to make…" aria-label="Mock prompt"></textarea><small>Code　 /　 Preview only</small></section></main><footer>Landscape study　/　01<span>Universal Agent Desktop</span></footer>
-<script>
-const c=document.querySelector('canvas'),ctx=c.getContext('2d'),buttons=document.querySelectorAll('button'),main=document.querySelector('main');
-let warm=false,paused=matchMedia('(prefers-reduced-motion:reduce)').matches,t=0,last=0,timer,seed;
-const rand=()=> (seed=seed*16807%2147483647)/2147483647;
-const W=1440,H=900,sea=606;
-function layer(){let a=document.createElement('canvas');a.width=W;a.height=H;return a.getContext('2d')}
-const plate=layer(),water=layer();
-function gradient(g,y,h,colors){const l=g.createLinearGradient(0,y,0,y+h);colors.forEach((x,i)=>l.addColorStop(i/(colors.length-1),x));g.fillStyle=l;g.fillRect(0,y,W,h)}
-function circle(g,x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
-function paint(){seed=51;const g=plate;
- gradient(g,0,sea,warm?['#221e46','#815071','#e47c63','#ffcf8e']:['#06162b','#124261','#558ca1','#f4bfaa']);
- for(let i=0;i<650;i++)circle(g,rand()*W,rand()*370,rand()**4*1.4,'#fffae9a0');
- const x=1190,y=279,l=g.createRadialGradient(x,y,30,x,y,245);l.addColorStop(0,warm?'#ffcb74aa':'#a1ffe756');l.addColorStop(1,'#ffffff00');circle(g,x,y,245,l);circle(g,x,y,50,warm?'#fff2ad':'#fff4db');
- for(let i=0;i<56;i++){const x=rand()*W,y=300+rand()*230;g.fillStyle='#ffc6ad22';g.beginPath();g.ellipse(x,y,25+rand()*155,rand()*6,-.04,0,7);g.fill()}
- for(let k=0;k<5;k++){
- const col=(warm?['#c67665','#a25a61','#633951','#382844','#181b32']:['#79919e','#516f86','#325875','#1a394e','#0a2033'])[k];
- let z=0;for(let i=0;i<W;i++){
- z=z*.975+rand()*5-2.5;const height=Math.max(0,1-Math.abs(i-1020)/460),j=343+k*69+height*115+Math.sin(i*.011+k*3)*45+Math.sin(i*.028+k)*11+z;
- g.fillStyle=col;g.fillRect(i,j,1,900-j);
- if(k>=3&&rand()<.23){const h=rand()**3*(k===4?115:45);g.beginPath();g.moveTo(i,j-h);for(const side of [-1,1]){for(let b=1;b<=8;b++){const w=h*(b+1)*.019;g.lineTo(i+side*w,j-h+b*h*.125);g.lineTo(i+side*w*.54,j-h+(b-.8)*h*.125)}g.lineTo(i,j+9);g.lineTo(i,j-h)}g.fill()}
- }}
- gradient(g,sea,H-sea,warm?['#ed9a76','#70415a','#101c34']:['#94b1b8','#35637a','#071c32']);
- for(let i=0;i<170;i++)circle(g,170+rand()**2*440,588+rand()*16,rand()*2,'#ffce81');
- for(let i=0;i<24000;i++){const x=rand()*W,y=rand()*H;g.fillStyle=rand()>.5?'#ffffff12':'#00000010';g.fillRect(x,y,1,1)}
- for(let j=0;j<H-sea;j++){water.drawImage(g.canvas,0,sea-1-j, W,1,0,j,W,1)}
- draw()}
-function draw(){ctx.drawImage(plate.canvas,0,0);ctx.globalAlpha=.64;
- for(let j=0;j<H-sea;j+=2){const d=j/(H-sea),offset=(2+d*22)*(Math.sin(j*8+t)+Math.sin(j*.3-t*.7));ctx.drawImage(water.canvas,20+offset*.4,j,W-40,2,0,sea+j,W,2)}ctx.globalAlpha=1;
- seed=87;for(let i=0;i<900;i++){let j=rand()*292,x=1190+(rand()-.5)*(55+j*.86);ctx.fillStyle=`rgba(255,232,174,${.24+.23*Math.sin(t*1.5+i)})`;ctx.fillRect(x,sea+j,rand()*19,1.4)}
- for(let i=0;i<14;i++){const x=(t*7+i*31)%1800-70,y=241+Math.sin(i*51)*32+Math.sin(t+i)*5;ctx.strokeStyle='#152039';ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(x-7,y);ctx.quadraticCurveTo(x-2,y,x,y+4);ctx.quadraticCurveTo(x+3,y,x+7,y);ctx.stroke()}}
-function schedule(){cancelAnimationFrame(timer);buttons[3].textContent=paused?'Play':'Pause';last=performance.now();if(!paused&&!document.hidden)timer=requestAnimationFrame(frame)}
-function frame(now){if(now-last>32){t+=Math.min(80,now-last)*.001;last=now;draw()}timer=requestAnimationFrame(frame)}
-buttons.forEach((b,i)=>b.onclick=()=>{if(i<2){warm=!!i;buttons[0].ariaPressed=String(!i);buttons[1].ariaPressed=String(!!i);document.querySelector('footer').firstChild.data='Landscape study　/　0'+(i+1);paint()}else if(i===2){main.hidden=!main.hidden;b.textContent=main.hidden?'Show UI':'Hide UI'}else{paused=!paused;schedule()}});
-function resize(){c.width=Math.min(innerWidth,1440);c.height=Math.round(c.width*innerHeight/innerWidth);const scale=Math.max(c.width/W,c.height/H);ctx.setTransform(scale,0,0,scale,(c.width-W*scale)*.75,(c.height-H*scale)*.5);draw()}
-onresize=resize;document.onvisibilitychange=schedule;paint();resize();schedule();
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>UAD · Landscape studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #10192b;
+      color: #fff;
+      font: 14px system-ui;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: fixed;
+      left: 4vw;
+      right: 4vw;
+      top: 5vh;
+    }
+    button,
+    section {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #ffffff35;
+      background: #091523aa;
+      border-radius: 24px;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: #f7efdf;
+      color: #151e30;
+    }
+    nav button:last-child,
+    footer span {
+      margin-left: auto;
+    }
+    main {
+      width: min(640px, 90vw);
+      margin: 21vh auto 0;
+      text-align: center;
+    }
+    h1 {
+      font-weight: 450;
+      font-size: clamp(28px, 4vw, 48px);
+      letter-spacing: -0.05em;
+      text-shadow: 0 2px 24px #061226;
+    }
+    section {
+      background: #091525ee;
+      padding: 22px;
+      text-align: left;
+      box-shadow: 0 12px 50px #03112047;
+      cursor: default;
+    }
+    textarea {
+      font: inherit;
+      width: 100%;
+      border: 0;
+      background: none;
+      color: white;
+      resize: none;
+    }
+    textarea::placeholder {
+      color: #cad1df;
+    }
+    footer {
+      top: auto;
+      bottom: 5vh;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    section small {
+      color: #aac1d7;
+    }
+    button:hover {
+      border-color: white;
+    }
+    @media (max-width: 520px) {
+      button {
+        padding: 8px;
+        font-size: 12px;
+      }
+      footer {
+        font-size: 9px;
+      }
+    }</style
+  ><canvas></canvas>
+  <nav>
+    <button aria-pressed="true">Blue hour</button><button>Last light</button
+    ><button>Hide UI</button><button>Pause</button>
+  </nav>
+  <main>
+    <h1>What should we make next?</h1>
+    <section>
+      <textarea
+        rows="3"
+        placeholder="Describe a change to make…"
+        aria-label="Mock prompt"
+      ></textarea
+      ><small>Code　 /　 Preview only</small>
+    </section>
+  </main>
+  <footer>Landscape study　/　01<span>Universal Agent Desktop</span></footer>
+  <script>
+    const c = document.querySelector("canvas"),
+      ctx = c.getContext("2d"),
+      buttons = document.querySelectorAll("button"),
+      main = document.querySelector("main");
+    let warm = false,
+      paused = matchMedia("(prefers-reduced-motion:reduce)").matches,
+      t = 0,
+      last = 0,
+      timer,
+      seed;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const W = 1440,
+      H = 900,
+      sea = 606;
+    function layer() {
+      let a = document.createElement("canvas");
+      a.width = W;
+      a.height = H;
+      return a.getContext("2d");
+    }
+    const plate = layer(),
+      water = layer();
+    function gradient(g, y, h, colors) {
+      const l = g.createLinearGradient(0, y, 0, y + h);
+      colors.forEach((x, i) => l.addColorStop(i / (colors.length - 1), x));
+      g.fillStyle = l;
+      g.fillRect(0, y, W, h);
+    }
+    function circle(g, x, y, r, col) {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+    }
+    function paint() {
+      seed = 51;
+      const g = plate;
+      gradient(
+        g,
+        0,
+        sea,
+        warm
+          ? ["#221e46", "#815071", "#e47c63", "#ffcf8e"]
+          : ["#06162b", "#124261", "#558ca1", "#f4bfaa"],
+      );
+      for (let i = 0; i < 650; i++)
+        circle(g, rand() * W, rand() * 370, rand() ** 4 * 1.4, "#fffae9a0");
+      const x = 1190,
+        y = 279,
+        l = g.createRadialGradient(x, y, 30, x, y, 245);
+      l.addColorStop(0, warm ? "#ffcb74aa" : "#a1ffe756");
+      l.addColorStop(1, "#ffffff00");
+      circle(g, x, y, 245, l);
+      circle(g, x, y, 50, warm ? "#fff2ad" : "#fff4db");
+      for (let i = 0; i < 56; i++) {
+        const x = rand() * W,
+          y = 300 + rand() * 230;
+        g.fillStyle = "#ffc6ad22";
+        g.beginPath();
+        g.ellipse(x, y, 25 + rand() * 155, rand() * 6, -0.04, 0, 7);
+        g.fill();
+      }
+      for (let k = 0; k < 5; k++) {
+        const col = (
+          warm
+            ? ["#c67665", "#a25a61", "#633951", "#382844", "#181b32"]
+            : ["#79919e", "#516f86", "#325875", "#1a394e", "#0a2033"]
+        )[k];
+        let z = 0;
+        for (let i = 0; i < W; i++) {
+          z = z * 0.975 + rand() * 5 - 2.5;
+          const height = Math.max(0, 1 - Math.abs(i - 1020) / 460),
+            j =
+              343 +
+              k * 69 +
+              height * 115 +
+              Math.sin(i * 0.011 + k * 3) * 45 +
+              Math.sin(i * 0.028 + k) * 11 +
+              z;
+          g.fillStyle = col;
+          g.fillRect(i, j, 1, 900 - j);
+          if (k >= 3 && rand() < 0.23) {
+            const h = rand() ** 3 * (k === 4 ? 115 : 45);
+            g.beginPath();
+            g.moveTo(i, j - h);
+            for (const side of [-1, 1]) {
+              for (let b = 1; b <= 8; b++) {
+                const w = h * (b + 1) * 0.019;
+                g.lineTo(i + side * w, j - h + b * h * 0.125);
+                g.lineTo(i + side * w * 0.54, j - h + (b - 0.8) * h * 0.125);
+              }
+              g.lineTo(i, j + 9);
+              g.lineTo(i, j - h);
+            }
+            g.fill();
+          }
+        }
+      }
+      gradient(
+        g,
+        sea,
+        H - sea,
+        warm
+          ? ["#ed9a76", "#70415a", "#101c34"]
+          : ["#94b1b8", "#35637a", "#071c32"],
+      );
+      for (let i = 0; i < 170; i++)
+        circle(
+          g,
+          170 + rand() ** 2 * 440,
+          588 + rand() * 16,
+          rand() * 2,
+          "#ffce81",
+        );
+      for (let i = 0; i < 24000; i++) {
+        const x = rand() * W,
+          y = rand() * H;
+        g.fillStyle = rand() > 0.5 ? "#ffffff12" : "#00000010";
+        g.fillRect(x, y, 1, 1);
+      }
+      for (let j = 0; j < H - sea; j++) {
+        water.drawImage(g.canvas, 0, sea - 1 - j, W, 1, 0, j, W, 1);
+      }
+      draw();
+    }
+    function draw() {
+      ctx.drawImage(plate.canvas, 0, 0);
+      ctx.globalAlpha = 0.64;
+      for (let j = 0; j < H - sea; j += 2) {
+        const d = j / (H - sea),
+          offset =
+            (2 + d * 22) * (Math.sin(j * 8 + t) + Math.sin(j * 0.3 - t * 0.7));
+        ctx.drawImage(
+          water.canvas,
+          20 + offset * 0.4,
+          j,
+          W - 40,
+          2,
+          0,
+          sea + j,
+          W,
+          2,
+        );
+      }
+      ctx.globalAlpha = 1;
+      seed = 87;
+      for (let i = 0; i < 900; i++) {
+        let j = rand() * 292,
+          x = 1190 + (rand() - 0.5) * (55 + j * 0.86);
+        ctx.fillStyle = `rgba(255,232,174,${0.24 + 0.23 * Math.sin(t * 1.5 + i)})`;
+        ctx.fillRect(x, sea + j, rand() * 19, 1.4);
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = ((t * 7 + i * 31) % 1800) - 70,
+          y = 241 + Math.sin(i * 51) * 32 + Math.sin(t + i) * 5;
+        ctx.strokeStyle = "#152039";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y);
+        ctx.quadraticCurveTo(x - 2, y, x, y + 4);
+        ctx.quadraticCurveTo(x + 3, y, x + 7, y);
+        ctx.stroke();
+      }
+    }
+    function schedule() {
+      cancelAnimationFrame(timer);
+      buttons[3].textContent = paused ? "Play" : "Pause";
+      last = performance.now();
+      if (!paused && !document.hidden) timer = requestAnimationFrame(frame);
+    }
+    function frame(now) {
+      if (now - last > 32) {
+        t += Math.min(80, now - last) * 0.001;
+        last = now;
+        draw();
+      }
+      timer = requestAnimationFrame(frame);
+    }
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          if (i < 2) {
+            warm = !!i;
+            buttons[0].ariaPressed = String(!i);
+            buttons[1].ariaPressed = String(!!i);
+            document.querySelector("footer").firstChild.data =
+              "Landscape study　/　0" + (i + 1);
+            paint();
+          } else if (i === 2) {
+            main.hidden = !main.hidden;
+            b.textContent = main.hidden ? "Show UI" : "Hide UI";
+          } else {
+            paused = !paused;
+            schedule();
+          }
+        }),
+    );
+    function resize() {
+      c.width = Math.min(innerWidth, 1440);
+      c.height = Math.round((c.width * innerHeight) / innerWidth);
+      const scale = Math.max(c.width / W, c.height / H);
+      ctx.setTransform(
+        scale,
+        0,
+        0,
+        scale,
+        (c.width - W * scale) * 0.75,
+        (c.height - H * scale) * 0.5,
+      );
+      draw();
+    }
+    onresize = resize;
+    document.onvisibilitychange = schedule;
+    paint();
+    resize();
+    schedule();
+  </script>
+</html>

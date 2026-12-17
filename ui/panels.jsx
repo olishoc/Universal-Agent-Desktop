@@ -1,5 +1,5 @@
-import Tasks from './Tasks.jsx';
-import { artifacts } from './session-view.mjs';
+import Tasks from "./Tasks.jsx";
+import { artifacts } from "./session-view.mjs";
 import { useState, useEffect, useMemo } from "react";
 import {
   X,
@@ -30,36 +30,105 @@ import {
   Image as ImageIcon,
   FolderSearch,
 } from "lucide-react";
-import { api, openLocal, Dialog, Toggle, IconButton, pretty, baseName, agentNames, Diff, number, relative, pictureURL } from "./components";
-import {Usage,vendorOf} from './workspace';
-import {WorktreeList} from './optics';
-import {QualityLabPanel} from './quality-lab';
-import { SCENERY_ORDER } from './horizon/Landscape';
+import {
+  api,
+  openLocal,
+  Dialog,
+  Toggle,
+  IconButton,
+  pretty,
+  baseName,
+  agentNames,
+  Diff,
+  number,
+  relative,
+  pictureURL,
+} from "./components";
+import { Usage, vendorOf } from "./workspace";
+import { WorktreeList } from "./optics";
+import { QualityLabPanel } from "./quality-lab";
+import { SCENERY_ORDER } from "./horizon/Landscape";
 
-function AutoMemory({cwd,enabled,busy,recalled}){
-  const [items,setItems]=useState(null),[query,setQuery]=useState(''),[sure,confirm]=useState(false),[revision,reload]=useState(0);
-  async function load(forget){if(forget==='all'&&!sure){confirm(true);return;}await api('memory',{cwd,forget});confirm(false);reload(n=>n+1);}
-  useEffect(()=>{let stale=false;const timer=setTimeout(()=>api('memory',{cwd,q:query}).then(list=>{if(!stale)setItems(list);}).catch(()=>{if(!stale)setItems([]);}),query?140:0);return()=>{stale=true;clearTimeout(timer);};},[cwd,busy,query,revision]);
+function AutoMemory({ cwd, enabled, busy, recalled }) {
+  const [items, setItems] = useState(null),
+    [query, setQuery] = useState(""),
+    [sure, confirm] = useState(false),
+    [revision, reload] = useState(0);
+  async function load(forget) {
+    if (forget === "all" && !sure) {
+      confirm(true);
+      return;
+    }
+    await api("memory", { cwd, forget });
+    confirm(false);
+    reload((n) => n + 1);
+  }
+  useEffect(() => {
+    let stale = false;
+    const timer = setTimeout(
+      () =>
+        api("memory", { cwd, q: query })
+          .then((list) => {
+            if (!stale) setItems(list);
+          })
+          .catch(() => {
+            if (!stale) setItems([]);
+          }),
+      query ? 140 : 0,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [cwd, busy, query, revision]);
   if (!items) return <LoaderCircle className="spin" />;
   return (
     <>
       <div className="sectionLabel">
-        {query?'Matches':'Learned'} · {items.length}
-        {!query && items.length>0 && (
-          <button onClick={() => load("all")} title="Forget everything learned in this folder">
-            {sure?'Confirm clear':'Clear'}
+        {query ? "Matches" : "Learned"} · {items.length}
+        {!query && items.length > 0 && (
+          <button
+            onClick={() => load("all")}
+            title="Forget everything learned in this folder"
+          >
+            {sure ? "Confirm clear" : "Clear"}
           </button>
         )}
       </div>
-      <input className="field memoryQuery" value={query} onChange={e=>{setQuery(e.target.value);confirm(false);}} placeholder="Search memories by meaning…"/>
-      <small className="vectorTag">Hybrid · meaning + keywords + symbols · on device</small>
+      <input
+        className="field memoryQuery"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          confirm(false);
+        }}
+        placeholder="Search memories by meaning…"
+      />
+      <small className="vectorTag">
+        Hybrid · meaning + keywords + symbols · on device
+      </small>
       {!enabled && <p>Automatic memory is off for this folder.</p>}
-      {query&&!items.length&&<p>No matching memory.</p>}
+      {query && !items.length && <p>No matching memory.</p>}
       {items.slice(0, 60).map((m) => (
         <div className="memoryItem" key={m.id}>
           <div className="grow">
             <p>{m.body}</p>
-            <small>{relative(m.time)}{recalled.includes(m.id)?' · recalled':''}{m.exact?' · text match':m.symbol?' · symbol match':m.keyword?' · keyword match':m.score!=null?' · similarity '+m.score.toFixed(2):''}{Object.keys(m.fields||{}).length?' · '+Object.keys(m.fields).join(' / '):''}</small>
+            <small>
+              {relative(m.time)}
+              {recalled.includes(m.id) ? " · recalled" : ""}
+              {m.exact
+                ? " · text match"
+                : m.symbol
+                  ? " · symbol match"
+                  : m.keyword
+                    ? " · keyword match"
+                    : m.score != null
+                      ? " · similarity " + m.score.toFixed(2)
+                      : ""}
+              {Object.keys(m.fields || {}).length
+                ? " · " + Object.keys(m.fields).join(" / ")
+                : ""}
+            </small>
           </div>
           <IconButton label="Forget this" onClick={() => load(m.id)}>
             <Trash2 />
@@ -70,13 +139,15 @@ function AutoMemory({cwd,enabled,busy,recalled}){
         <div className="empty">
           <Brain />
           <strong>Nothing learned yet</strong>
-          <p>Short excerpts of finished text turns are embedded here automatically. No manual entry needed.</p>
+          <p>
+            Short excerpts of finished text turns are embedded here
+            automatically. No manual entry needed.
+          </p>
         </div>
       )}
     </>
   );
 }
-
 
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
 // Split a unified Git diff into per-file sections with line counts.
@@ -84,8 +155,12 @@ export function diffFiles(text = "") {
   const out = [];
   for (const chunk of text.split(/^(?=diff --git )/m)) {
     if (!chunk.trim()) continue;
-    const name = chunk.match(/^diff --git a\/(.+?) b\//)?.[1] || chunk.match(/^\+\+\+ b\/(.+)$/m)?.[1] || "changes";
-    let add = 0, del = 0;
+    const name =
+      chunk.match(/^diff --git a\/(.+?) b\//)?.[1] ||
+      chunk.match(/^\+\+\+ b\/(.+)$/m)?.[1] ||
+      "changes";
+    let add = 0,
+      del = 0;
     for (const l of chunk.split("\n")) {
       if (l.startsWith("+") && !l.startsWith("+++")) add++;
       else if (l.startsWith("-") && !l.startsWith("---")) del++;
@@ -99,7 +174,9 @@ export function planItems(rows = []) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (r.role !== "assistant" || !r.body) continue;
-    const items = [...r.body.matchAll(/^\s*[-*]\s+\[([ xX])\]\s+(.+)$/gm)].map((m) => ({ done: m[1] !== " ", text: m[2].trim() }));
+    const items = [...r.body.matchAll(/^\s*[-*]\s+\[([ xX])\]\s+(.+)$/gm)].map(
+      (m) => ({ done: m[1] !== " ", text: m[2].trim() }),
+    );
     if (items.length) return items;
   }
   return [];
@@ -114,7 +191,8 @@ const TABS = [
 ];
 
 export function Inspector({
-  taskContext, tab,
+  taskContext,
+  tab,
   show,
   project,
   update,
@@ -125,9 +203,15 @@ export function Inspector({
   busy,
   reviews,
   compose,
-  usage, rows,
+  usage,
+  rows,
   totals,
-  editNote,recalled,chooseFolder,orchestration,setOrchestration,steps,
+  editNote,
+  recalled,
+  chooseFolder,
+  orchestration,
+  setOrchestration,
+  steps,
 }) {
   const [git, setGit] = useState(null),
     [error, setError] = useState("");
@@ -143,7 +227,9 @@ export function Inspector({
         })
         .catch(() => {
           if (!done)
-            setError("Could not read this Git repository. Check the working folder and Git installation.");
+            setError(
+              "Could not read this Git repository. Check the working folder and Git installation.",
+            );
         });
     }
     return () => {
@@ -154,15 +240,26 @@ export function Inspector({
   const plan = useMemo(() => planItems(rows), [rows]);
   // When idle, show the last turn's tool calls so the panel is never empty after a run.
   const lastRun = useMemo(() => {
-    const out = [], results = new Map();
+    const out = [],
+      results = new Map();
     let i = rows.length - 1;
     while (i >= 0 && rows[i].role !== "user") i--;
     for (const r of rows.slice(i + 1)) if (r.call) results.set(r.call, r);
     for (const r of rows.slice(i + 1))
       for (const c of r.calls || []) {
         let hint = "";
-        try { const a = JSON.parse(c.args); hint = a.path || a.file_path || a.command || a.pattern || a.query || ""; } catch {}
-        out.push({ id: c.id, name: c.name, hint: String(hint).slice(0, 200), done: true, error: !!results.get(c.id)?.failed });
+        try {
+          const a = JSON.parse(c.args);
+          hint =
+            a.path || a.file_path || a.command || a.pattern || a.query || "";
+        } catch {}
+        out.push({
+          id: c.id,
+          name: c.name,
+          hint: String(hint).slice(0, 200),
+          done: true,
+          error: !!results.get(c.id)?.failed,
+        });
       }
     return out;
   }, [rows]);
@@ -172,10 +269,17 @@ export function Inspector({
     <aside className="inspector" data-glass="60">
       <header>
         {TABS.map(([name, Icon]) => (
-          <button key={name} title={name} className={tab === name ? "active" : ""} onClick={() => show(name)}>
+          <button
+            key={name}
+            title={name}
+            className={tab === name ? "active" : ""}
+            onClick={() => show(name)}
+          >
             <Icon />
             {tab === name && name}
-            {name === "Artifacts" && files.length > 0 && tab !== name && <small className="count">{files.length}</small>}
+            {name === "Artifacts" && files.length > 0 && tab !== name && (
+              <small className="count">{files.length}</small>
+            )}
           </button>
         ))}
         <IconButton label="Close panel" onClick={() => show("")}>
@@ -183,7 +287,19 @@ export function Inspector({
         </IconButton>
       </header>
       <div className="inspectScroll">
-        {tab === 'Tasks' && <Tasks key={JSON.stringify([taskContext.backend,taskContext.cwd,taskContext.id])} {...taskContext} rows={rows} busy={busy} steps={steps}/>}
+        {tab === "Tasks" && (
+          <Tasks
+            key={JSON.stringify([
+              taskContext.backend,
+              taskContext.cwd,
+              taskContext.id,
+            ])}
+            {...taskContext}
+            rows={rows}
+            busy={busy}
+            steps={steps}
+          />
+        )}
         {tab === "Overview" && (
           <>
             <div className="sectionLabel">Lead model</div>
@@ -200,60 +316,105 @@ export function Inspector({
             <Usage usage={usage} totals={totals} model={model} />
             {plan.length > 0 && (
               <section className="plan">
-                <div className="sectionLabel"><ListChecks /> Plan · {plan.filter((p) => p.done).length}/{plan.length}</div>
+                <div className="sectionLabel">
+                  <ListChecks /> Plan · {plan.filter((p) => p.done).length}/
+                  {plan.length}
+                </div>
                 {plan.map((p, i) => (
                   <div key={i} className={"row" + (p.done ? " done" : "")}>
-                    {p.done ? <Check className="success" /> : <span className="todo" />}
+                    {p.done ? (
+                      <Check className="success" />
+                    ) : (
+                      <span className="todo" />
+                    )}
                     <span>{p.text}</span>
                   </div>
                 ))}
               </section>
             )}
             <section className="timeline">
-              <div className="sectionLabel">{busy ? "Live activity" : "Last run"}</div>
-              {!shown.length && <small>Tool calls appear here while the agent works.</small>}
+              <div className="sectionLabel">
+                {busy ? "Live activity" : "Last run"}
+              </div>
+              {!shown.length && (
+                <small>Tool calls appear here while the agent works.</small>
+              )}
               {shown.slice(-40).map((s) => (
                 <div key={s.id} className="row">
-                  {s.done ? <Check className={s.error ? "error" : "success"} /> : <LoaderCircle className="spin" />}
+                  {s.done ? (
+                    <Check className={s.error ? "error" : "success"} />
+                  ) : (
+                    <LoaderCircle className="spin" />
+                  )}
                   <strong>{s.name}</strong>
-                  <span className="ellipsis" title={s.hint}>{s.hint}</span>
+                  <span className="ellipsis" title={s.hint}>
+                    {s.hint}
+                  </span>
                 </div>
               ))}
             </section>
             {files.length > 0 && (
-              <button className="secondary full" onClick={() => show("Artifacts")}>
-                <Package /> {files.length} artifact{files.length > 1 ? "s" : ""} <ArrowRight />
+              <button
+                className="secondary full"
+                onClick={() => show("Artifacts")}
+              >
+                <Package /> {files.length} artifact{files.length > 1 ? "s" : ""}{" "}
+                <ArrowRight />
               </button>
             )}
           </>
         )}
         {tab === "Artifacts" && (
           <>
-            <div className="sectionLabel">Files from this session · {files.length}</div>
+            <div className="sectionLabel">
+              Files from this session · {files.length}
+            </div>
             {!files.length && (
               <div className="empty">
                 <Package />
                 <strong>No artifacts yet</strong>
-                <p>Files the agent writes or edits, and local files it links, collect here.</p>
+                <p>
+                  Files the agent writes or edits, and local files it links,
+                  collect here.
+                </p>
               </div>
             )}
             <div className="artifactGrid">
               {[...files].reverse().map(({ path, kind }) => (
                 <div key={path} className="artifactCard">
                   {PICTURE.test(path) ? (
-                    <button className="thumb" title={"Open " + path} onClick={() => openLocal(path)}>
-                      <img src={pictureURL(path)} alt={baseName(path)} loading="lazy" />
+                    <button
+                      className="thumb"
+                      title={"Open " + path}
+                      onClick={() => openLocal(path)}
+                    >
+                      <img
+                        src={pictureURL(path)}
+                        alt={baseName(path)}
+                        loading="lazy"
+                      />
                     </button>
                   ) : (
-                    <button className="thumb file" title={"Open " + path} onClick={() => openLocal(path)}>
-                      <span>{(path.match(/\.(\w+)$/)?.[1] || "file").toUpperCase()}</span>
+                    <button
+                      className="thumb file"
+                      title={"Open " + path}
+                      onClick={() => openLocal(path)}
+                    >
+                      <span>
+                        {(path.match(/\.(\w+)$/)?.[1] || "file").toUpperCase()}
+                      </span>
                     </button>
                   )}
                   <div className="meta">
-                    <strong className="ellipsis" title={path}>{baseName(path)}</strong>
+                    <strong className="ellipsis" title={path}>
+                      {baseName(path)}
+                    </strong>
                     <small>{kind}</small>
                   </div>
-                  <IconButton label="Show in folder" onClick={() => openLocal(path, "reveal")}>
+                  <IconButton
+                    label="Show in folder"
+                    onClick={() => openLocal(path, "reveal")}
+                  >
                     <FolderSearch />
                   </IconButton>
                 </div>
@@ -265,26 +426,39 @@ export function Inspector({
           <>
             <div className="sectionLabel">Workers</div>
             <p>
-              Enable for <b>{baseName(cwd)}</b>. With <b>Orchestrate</b> switched on in the top bar, the lead
-              model can delegate reviews (Plan) or parallel implementations in separate Git worktrees
+              Enable for <b>{baseName(cwd)}</b>. With <b>Orchestrate</b>{" "}
+              switched on in the top bar, the lead model can delegate reviews
+              (Plan) or parallel implementations in separate Git worktrees
               (Code) to CLI workers or your local multi-slot GPU model.
             </p>
             {Object.entries(agentNames).map(([key, name]) => {
               const found = info.agents[key],
                 enabled = project.agents.includes(key);
-              const localName = key === "local" && info.localWorkerModel ? info.localWorkerModel.split("/").pop() : "";
+              const localName =
+                key === "local" && info.localWorkerModel
+                  ? info.localWorkerModel.split("/").pop()
+                  : "";
               return (
                 <div key={key} className="agent">
-                  <div className={"vendor " + key}>{key === "claude" ? "✳" : key === "local" ? "⬡" : "✦"}</div>
+                  <div className={"vendor " + key}>
+                    {key === "claude" ? "✳" : key === "local" ? "⬡" : "✦"}
+                  </div>
                   <div className="grow">
                     <strong>{name}</strong>
                     <small>
                       {reviews[key] ||
                         (!found
-                          ? (key === "local" ? "No local model connected" : "CLI not found")
+                          ? key === "local"
+                            ? "No local model connected"
+                            : "CLI not found"
                           : enabled
-                            ? (key === "local" ? `Parallel GPU · ${localName || "ready"}` : "Available in " + (mode === "chat" ? "Plan & Code" : mode))
-                            : (key === "local" ? `Detected · ${localName || "local"}` : "CLI detected"))}
+                            ? key === "local"
+                              ? `Parallel GPU · ${localName || "ready"}`
+                              : "Available in " +
+                                (mode === "chat" ? "Plan & Code" : mode)
+                            : key === "local"
+                              ? `Detected · ${localName || "local"}`
+                              : "CLI detected")}
                     </small>
                   </div>
                   <Toggle
@@ -293,7 +467,9 @@ export function Inspector({
                     disabled={!found || busy}
                     onChange={(v) =>
                       update({
-                        agents: v ? [...project.agents, key] : project.agents.filter((a) => a !== key),
+                        agents: v
+                          ? [...project.agents, key]
+                          : project.agents.filter((a) => a !== key),
                       })
                     }
                   />
@@ -302,25 +478,44 @@ export function Inspector({
             })}
             <button
               className="secondary full"
-              disabled={!project.agents.length||busy||model?.cli}
-              onClick={()=>{setOrchestration(true);compose(
+              disabled={!project.agents.length || busy || model?.cli}
+              onClick={() => {
+                setOrchestration(true);
+                compose(
                   project.agents.length === 1 && project.agents[0] === "local"
                     ? "Use consult with agent='local' and 3 perspectives (e.g. architecture, correctness, performance) to run a parallel local review of the following. Compare findings and explain your recommendation.\n\n"
                     : `Use consult with ${project.agents.length >= 2 ? "both reviewers in parallel" : project.agents[0]} to independently review the following. Compare the findings and explain your recommendation.\n\n`,
-                  'plan');}}
-            ><Users/> Draft team review <ArrowRight/></button>
-            <button className="secondary full parallel" disabled={!project.agents.length||busy||model?.cli} onClick={()=>{setOrchestration(true);compose(
-              project.agents.length === 1 && project.agents[0] === "local"
-                ? "Use implement_parallel to assign 2-4 independent tasks to local workers in parallel Git worktrees. Start from committed HEAD. Inspect, verify, and merge their results.\n\nGoal: "
-                : `Use implement_parallel to assign independent changes to ${project.agents.join(' and ')} in separate worktrees. Start from committed HEAD. Inspect and test their results and report the branch paths before integrating.\n\nGoal: `,'code');}}>Draft parallel implementation <ArrowRight/></button>
-            {model?.cli&&<small>Choose an SDK model as the lead to orchestrate.</small>}
-            <WorktreeList cwd={cwd} busy={busy} chooseFolder={chooseFolder}/> 
+                  "plan",
+                );
+              }}
+            >
+              <Users /> Draft team review <ArrowRight />
+            </button>
+            <button
+              className="secondary full parallel"
+              disabled={!project.agents.length || busy || model?.cli}
+              onClick={() => {
+                setOrchestration(true);
+                compose(
+                  project.agents.length === 1 && project.agents[0] === "local"
+                    ? "Use implement_parallel to assign 2-4 independent tasks to local workers in parallel Git worktrees. Start from committed HEAD. Inspect, verify, and merge their results.\n\nGoal: "
+                    : `Use implement_parallel to assign independent changes to ${project.agents.join(" and ")} in separate worktrees. Start from committed HEAD. Inspect and test their results and report the branch paths before integrating.\n\nGoal: `,
+                  "code",
+                );
+              }}
+            >
+              Draft parallel implementation <ArrowRight />
+            </button>
+            {model?.cli && (
+              <small>Choose an SDK model as the lead to orchestrate.</small>
+            )}
+            <WorktreeList cwd={cwd} busy={busy} chooseFolder={chooseFolder} />
             <div className="hint">
               <ShieldCheck />
-              Workers use their own sign-ins and quotas. To talk to Claude or Gemini directly, pick them in
-              the model menu instead. Sign in from Connections.
+              Workers use their own sign-ins and quotas. To talk to Claude or
+              Gemini directly, pick them in the model menu instead. Sign in from
+              Connections.
             </div>
-
           </>
         )}
         {tab === "Memory" && (
@@ -335,10 +530,18 @@ export function Inspector({
               />
             </div>
             <p>
-              The workspace remembers what you worked on in this folder and recalls related past work by
-              meaning. Embeddings stay local. Up to four matching excerpts go to the model you choose. Attachments and image turns are skipped.
+              The workspace remembers what you worked on in this folder and
+              recalls related past work by meaning. Embeddings stay local. Up to
+              four matching excerpts go to the model you choose. Attachments and
+              image turns are skipped.
             </p>
-            <AutoMemory key={cwd} cwd={cwd} enabled={project.useMemory} busy={busy} recalled={recalled} />
+            <AutoMemory
+              key={cwd}
+              cwd={cwd}
+              enabled={project.useMemory}
+              busy={busy}
+              recalled={recalled}
+            />
             <div className="sectionLabel">Pinned notes</div>
             <button className="secondary full" onClick={() => editNote()}>
               <Plus /> Pin a note
@@ -352,16 +555,21 @@ export function Inspector({
                   </IconButton>
                   <IconButton
                     label="Remove note"
-                    onClick={() => update({ notes: project.notes.filter((_, j) => i !== j) })}
+                    onClick={() =>
+                      update({ notes: project.notes.filter((_, j) => i !== j) })
+                    }
                   >
                     <Trash2 />
                   </IconButton>
                 </footer>
               </div>
             ))}
-            {!project.notes.length && <p>Optional. Pinned notes are always included.</p>}
+            {!project.notes.length && (
+              <p>Optional. Pinned notes are always included.</p>
+            )}
             <small>
-              {project.notes.join("\n\n").length.toLocaleString()} / 12,000 characters · stored on device
+              {project.notes.join("\n\n").length.toLocaleString()} / 12,000
+              characters · stored on device
             </small>
           </>
         )}
@@ -369,7 +577,10 @@ export function Inspector({
           <>
             <div className="sectionLabel">
               Git workspace{" "}
-              <IconButton label="Refresh changes" onClick={() => trigger(refresh + 1)}>
+              <IconButton
+                label="Refresh changes"
+                onClick={() => trigger(refresh + 1)}
+              >
                 <RefreshCw />
               </IconButton>
             </div>
@@ -396,20 +607,42 @@ export function Inspector({
                     >
                       Draft diff review <ArrowUpRight />
                     </button>
-                    <div className="sectionLabel">{parts.length} file{parts.length === 1 ? "" : "s"} · <span className="add">+{parts.reduce((n, f) => n + f.add, 0)}</span> <span className="del">−{parts.reduce((n, f) => n + f.del, 0)}</span></div>
+                    <div className="sectionLabel">
+                      {parts.length} file{parts.length === 1 ? "" : "s"} ·{" "}
+                      <span className="add">
+                        +{parts.reduce((n, f) => n + f.add, 0)}
+                      </span>{" "}
+                      <span className="del">
+                        −{parts.reduce((n, f) => n + f.del, 0)}
+                      </span>
+                    </div>
                     {parts.map((f) => (
-                      <details key={f.name} className="fileDiff" open={parts.length <= 3}>
+                      <details
+                        key={f.name}
+                        className="fileDiff"
+                        open={parts.length <= 3}
+                      >
                         <summary>
-                          <span className="ellipsis" title={f.name}>{f.name}</span>
-                          <small><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></small>
+                          <span className="ellipsis" title={f.name}>
+                            {f.name}
+                          </span>
+                          <small>
+                            <span className="add">+{f.add}</span>{" "}
+                            <span className="del">−{f.del}</span>
+                          </small>
                         </summary>
                         <Diff text={f.text} />
                       </details>
                     ))}
-                    {git.truncated && <small>Diff truncated at 180,000 characters.</small>}
+                    {git.truncated && (
+                      <small>Diff truncated at 180,000 characters.</small>
+                    )}
                   </>
                 ) : (
-                  <p>No tracked changes to show. Untracked files appear in status only.</p>
+                  <p>
+                    No tracked changes to show. Untracked files appear in status
+                    only.
+                  </p>
                 )}
               </>
             )}
@@ -420,6 +653,7 @@ export function Inspector({
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
 export function Settings({
   prefs,
   change,
@@ -483,18 +717,25 @@ export function Settings({
           <>
             <div className="sectionLabel">Accounts</div>
             <p>
-              {info?.models?.length || 0} models available. Claude and Gemini through your subscriptions appear
-              automatically when Claude Code or Antigravity is signed in (see Connections).
+              {info?.models?.length || 0} models available. Claude and Gemini
+              through your subscriptions appear automatically when Claude Code
+              or Antigravity is signed in (see Connections).
             </p>
             {login ? (
               <div className="inset">
                 <p>{auth?.message || "Waiting for browser sign-in…"}</p>
                 {auth?.url && (
-                  <button className="primary" onClick={() => api("link", { url: auth.url })}>
+                  <button
+                    className="primary"
+                    onClick={() => api("link", { url: auth.url })}
+                  >
                     Open sign-in page <ExternalLink />
                   </button>
                 )}
-                <p>If the callback doesn’t finish, paste the final redirect URL below.</p>
+                <p>
+                  If the callback doesn’t finish, paste the final redirect URL
+                  below.
+                </p>
                 <div className="row">
                   <input
                     type="password"
@@ -511,19 +752,26 @@ export function Settings({
                   >
                     Finish
                   </button>
-                  <button className="secondary" onClick={() => api("loginAnswer", {})}>
+                  <button
+                    className="secondary"
+                    onClick={() => api("loginAnswer", {})}
+                  >
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
-              <button className="secondary" disabled={busy || work} onClick={() => apply(signIn)}>
+              <button
+                className="secondary"
+                disabled={busy || work}
+                onClick={() => apply(signIn)}
+              >
                 <Cloud /> Sign in with ChatGPT <ExternalLink />
               </button>
             )}
             <p>
-              Sign-in is saved by Pi and can replace the current OpenAI login. Accounts and available models
-              vary by plan.
+              Sign-in is saved by Pi and can replace the current OpenAI login.
+              Accounts and available models vary by plan.
             </p>
             <div className="sectionLabel">Temporary API key</div>
             <form
@@ -537,8 +785,20 @@ export function Settings({
                 });
               }}
             >
-              <select className="field short" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                {["openai", "anthropic", "google", "openrouter", "mistral", "xai", "deepseek"].map((p) => (
+              <select
+                className="field short"
+                value={provider}
+                onChange={(e) => setProvider(e.target.value)}
+              >
+                {[
+                  "openai",
+                  "anthropic",
+                  "google",
+                  "openrouter",
+                  "mistral",
+                  "xai",
+                  "deepseek",
+                ].map((p) => (
                   <option key={p}>{p}</option>
                 ))}
               </select>
@@ -550,14 +810,17 @@ export function Settings({
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
               />
-              <button disabled={!key || busy || work || login} className="secondary">
+              <button
+                disabled={!key || busy || work || login}
+                className="secondary"
+              >
                 Connect
               </button>
             </form>
             <div className="sectionLabel">Local model server</div>
             <p>
-              Discover models using the OpenAI-compatible endpoint. Start your server first. Choose a context
-              size it supports.
+              Discover models using the OpenAI-compatible endpoint. Start your
+              server first. Choose a context size it supports.
             </p>
             <div className="row">
               <button
@@ -616,13 +879,18 @@ export function Settings({
                   })
                 }
               >
-                {work ? <LoaderCircle className="spin" /> : <HardDrive />} Discover
+                {work ? <LoaderCircle className="spin" /> : <HardDrive />}{" "}
+                Discover
               </button>
             </div>
             {info?.wsl && (
               <label className="row">
-                <input type="checkbox" checked={gateway} onChange={(e) => setGateway(e.target.checked)} /> Use
-                the Windows host gateway instead of WSL localhost
+                <input
+                  type="checkbox"
+                  checked={gateway}
+                  onChange={(e) => setGateway(e.target.checked)}
+                />{" "}
+                Use the Windows host gateway instead of WSL localhost
               </label>
             )}
           </>
@@ -631,7 +899,8 @@ export function Settings({
           <>
             <div className="sectionLabel">Engine</div>
             <p>
-              Pi {info?.version || "—"} · {info?.wsl || info?.platform || "Not connected"} · {info?.home}
+              Pi {info?.version || "—"} ·{" "}
+              {info?.wsl || info?.platform || "Not connected"} · {info?.home}
             </p>
             {system.windows && (
               <>
@@ -639,7 +908,9 @@ export function Settings({
                   {["native", "wsl"].map((type) => (
                     <button
                       key={type}
-                      className={"secondary " + (backend === type ? "active" : "")}
+                      className={
+                        "secondary " + (backend === type ? "active" : "")
+                      }
                       disabled={busy}
                       onClick={() => {
                         close();
@@ -647,19 +918,25 @@ export function Settings({
                       }}
                     >
                       {backend === type && <Check />}
-                      {type === "native" ? "Windows · bundled" : "WSL · existing Pi"}
+                      {type === "native"
+                        ? "Windows · bundled"
+                        : "WSL · existing Pi"}
                     </button>
                   ))}
                 </div>
                 <p>
-                  WSL uses your default distro’s Node and managed Pi installation. Sessions, credentials,
-                  reviewers and paths stay on that side. Restart the engine to refresh credentials or
+                  WSL uses your default distro’s Node and managed Pi
+                  installation. Sessions, credentials, reviewers and paths stay
+                  on that side. Restart the engine to refresh credentials or
                   installed CLIs.
                 </p>
               </>
             )}
             <div className="sectionLabel">Personal instructions</div>
-            <p>Appended to new requests in all projects. Do not store secrets here.</p>
+            <p>
+              Appended to new requests in all projects. Do not store secrets
+              here.
+            </p>
             <textarea
               rows="4"
               className="field"
@@ -672,11 +949,18 @@ export function Settings({
             <div className="stat">
               <span>Default mode</span>
               <div className="row" style={{ gap: 4 }}>
-                {[["code", "Code"], ["plan", "Plan"], ["chat", "Chat"]].map(([m, label]) => (
+                {[
+                  ["code", "Code"],
+                  ["plan", "Plan"],
+                  ["chat", "Chat"],
+                ].map(([m, label]) => (
                   <button
                     key={m}
                     type="button"
-                    className={"secondary " + ((prefs.mode || "code") === m ? "active" : "")}
+                    className={
+                      "secondary " +
+                      ((prefs.mode || "code") === m ? "active" : "")
+                    }
                     onClick={() => change({ mode: m })}
                   >
                     {label}
@@ -687,11 +971,19 @@ export function Settings({
             <div className="stat">
               <span>Default reasoning effort</span>
               <div className="row" style={{ gap: 4 }}>
-                {[["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]].map(([lvl, label]) => (
+                {[
+                  ["auto", "Auto"],
+                  ["low", "Low"],
+                  ["medium", "Medium"],
+                  ["high", "High"],
+                ].map(([lvl, label]) => (
                   <button
                     key={lvl}
                     type="button"
-                    className={"secondary " + ((prefs.level || "auto") === lvl ? "active" : "")}
+                    className={
+                      "secondary " +
+                      ((prefs.level || "auto") === lvl ? "active" : "")
+                    }
                     onClick={() => change({ level: lvl })}
                   >
                     {label}
@@ -700,26 +992,49 @@ export function Settings({
               </div>
             </div>
             <div className="stat">
-              <span>Send with Enter<small>When off, Enter adds a newline and Ctrl+Enter sends.</small></span>
-              <Toggle label="Send with Enter" value={prefs.enterToSend !== false} onChange={(enterToSend) => change({ enterToSend })} />
+              <span>
+                Send with Enter
+                <small>
+                  When off, Enter adds a newline and Ctrl+Enter sends.
+                </small>
+              </span>
+              <Toggle
+                label="Send with Enter"
+                value={prefs.enterToSend !== false}
+                onChange={(enterToSend) => change({ enterToSend })}
+              />
             </div>
             <div className="stat">
               <span>Auto-scroll while streaming</span>
-              <Toggle label="Auto-scroll while streaming" value={prefs.autoScroll !== false} onChange={(autoScroll) => change({ autoScroll })} />
+              <Toggle
+                label="Auto-scroll while streaming"
+                value={prefs.autoScroll !== false}
+                onChange={(autoScroll) => change({ autoScroll })}
+              />
             </div>
             <div className="stat">
               <span>Notify when a background response finishes</span>
-              <Toggle label="Notifications" value={prefs.notify} onChange={(notify) => change({ notify })} />
+              <Toggle
+                label="Notifications"
+                value={prefs.notify}
+                onChange={(notify) => change({ notify })}
+              />
             </div>
             <div className="stat">
               <span>Save text drafts on this device</span>
-              <Toggle label="Save drafts" value={prefs.drafts} onChange={(drafts) => change({ drafts })} />
+              <Toggle
+                label="Save drafts"
+                value={prefs.drafts}
+                onChange={(drafts) => change({ drafts })}
+              />
             </div>
             <div className="hint">
               <ShieldCheck />
-              Only open trusted projects. Code mode has full access to your user account by default. Use the
-              shield in the top bar to require approval for edits, commands and CLI turns. Plan mode removes
-              write and shell tools. Chat disables all tools. Project extensions are not loaded.
+              Only open trusted projects. Code mode has full access to your user
+              account by default. Use the shield in the top bar to require
+              approval for edits, commands and CLI turns. Plan mode removes
+              write and shell tools. Chat disables all tools. Project extensions
+              are not loaded.
             </div>
           </>
         )}
@@ -734,7 +1049,10 @@ export function Settings({
               ].map(([name, Icon]) => (
                 <button
                   key={name}
-                  className={"secondary capitalize " + (prefs.theme === name ? "active" : "")}
+                  className={
+                    "secondary capitalize " +
+                    (prefs.theme === name ? "active" : "")
+                  }
                   onClick={() => change({ theme: name })}
                 >
                   <Icon />
@@ -744,7 +1062,11 @@ export function Settings({
             </div>
 
             <div className="sectionLabel">Accent color</div>
-            <div className="accentSwatches" role="radiogroup" aria-label="Accent color">
+            <div
+              className="accentSwatches"
+              role="radiogroup"
+              aria-label="Accent color"
+            >
               {[
                 ["ember", "Ember", "#ff7b2e"],
                 ["cobalt", "Cobalt", "#4f8cff"],
@@ -757,7 +1079,10 @@ export function Settings({
                 <button
                   key={id}
                   type="button"
-                  className={"swatchBtn " + ((prefs.accent || "ember") === id ? "active" : "")}
+                  className={
+                    "swatchBtn " +
+                    ((prefs.accent || "ember") === id ? "active" : "")
+                  }
                   aria-pressed={(prefs.accent || "ember") === id}
                   onClick={() => change({ accent: id })}
                   title={label}
@@ -771,38 +1096,98 @@ export function Settings({
             <div className="sectionLabel">Background scene</div>
             <div className="scenes scenesGrid">
               {[
-                ['studio', 'Sand'],
-                ['tide', 'Tide'],
-                ['summit', 'Summit'],
-                ['erg', 'Erg'],
-                ['fjord', 'Fjord'],
-                ['orbit', 'Orbit'],
-                ['shrine', 'Shrine'],
-                ['caldera', 'Caldera'],
-                ['karst', 'Karst'],
+                ["studio", "Sand"],
+                ["tide", "Tide"],
+                ["summit", "Summit"],
+                ["erg", "Erg"],
+                ["fjord", "Fjord"],
+                ["orbit", "Orbit"],
+                ["shrine", "Shrine"],
+                ["caldera", "Caldera"],
+                ["karst", "Karst"],
               ].map(([scene, name]) => (
-                <button key={scene} className={scene} aria-pressed={(prefs.scene || 'studio') === scene}
-                  onClick={() => change({scene})}><span>{name}</span></button>
+                <button
+                  key={scene}
+                  className={scene}
+                  aria-pressed={(prefs.scene || "studio") === scene}
+                  onClick={() => change({ scene })}
+                >
+                  <span>{name}</span>
+                </button>
               ))}
             </div>
-            {SCENERY_ORDER.includes(prefs.scene) ? <>
-              <div className="sectionLabel">Live rendering</div>
-              <div className="row wrap">{[['eco','Eco · 30 fps'],['auto','Fluid · 60 fps'],['high','Cinema · 60 fps']].map(([quality,label]) => (
-                <button key={quality} aria-pressed={(prefs.quality || 'auto')===quality}
-                  className={'secondary '+((prefs.quality || 'auto')===quality?'active':'')}
-                  onClick={()=>change({quality})}>{label}</button>
-              ))}</div>
-              <p className="sceneHelp">Fluid frame pacing across welcome, conversations, and unfocused windows. Resolution adapts automatically; local GPU jobs and minimized windows pause rendering.</p>
-              <div className="sectionLabel">Animation speed · {Number(prefs.animSpeed ?? 1).toFixed(2).replace(/\.00$/, '')}×</div>
-              <input type="range" aria-label="Animation speed" min="0.25" max="2" step="0.25" value={prefs.animSpeed ?? 1}
-                onChange={e=>change({animSpeed:Number(e.target.value)})}/>
-              <div className="sectionLabel">Transcript opacity · {prefs.chatOpacity ?? 86}%</div>
-              <input type="range" aria-label="Transcript opacity" min="50" max="100" value={prefs.chatOpacity ?? 86}
-                onChange={e=>change({chatOpacity:Number(e.target.value)})}/>
-              <div className="sectionLabel">Background blur · {prefs.bgBlur ?? 0}px</div>
-              <input type="range" aria-label="Background blur" min="0" max="20" step="2" value={prefs.bgBlur ?? 0}
-                onChange={e=>change({bgBlur:Number(e.target.value)})}/>
-            </> : null}
+            {SCENERY_ORDER.includes(prefs.scene) ? (
+              <>
+                <div className="sectionLabel">Live rendering</div>
+                <div className="row wrap">
+                  {[
+                    ["eco", "Eco · 30 fps"],
+                    ["auto", "Fluid · 60 fps"],
+                    ["high", "Cinema · 60 fps"],
+                  ].map(([quality, label]) => (
+                    <button
+                      key={quality}
+                      aria-pressed={(prefs.quality || "auto") === quality}
+                      className={
+                        "secondary " +
+                        ((prefs.quality || "auto") === quality ? "active" : "")
+                      }
+                      onClick={() => change({ quality })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="sceneHelp">
+                  Fluid frame pacing across welcome, conversations, and
+                  unfocused windows. Resolution adapts automatically; local GPU
+                  jobs and minimized windows pause rendering.
+                </p>
+                <div className="sectionLabel">
+                  Animation speed ·{" "}
+                  {Number(prefs.animSpeed ?? 1)
+                    .toFixed(2)
+                    .replace(/\.00$/, "")}
+                  ×
+                </div>
+                <input
+                  type="range"
+                  aria-label="Animation speed"
+                  min="0.25"
+                  max="2"
+                  step="0.25"
+                  value={prefs.animSpeed ?? 1}
+                  onChange={(e) =>
+                    change({ animSpeed: Number(e.target.value) })
+                  }
+                />
+                <div className="sectionLabel">
+                  Transcript opacity · {prefs.chatOpacity ?? 86}%
+                </div>
+                <input
+                  type="range"
+                  aria-label="Transcript opacity"
+                  min="50"
+                  max="100"
+                  value={prefs.chatOpacity ?? 86}
+                  onChange={(e) =>
+                    change({ chatOpacity: Number(e.target.value) })
+                  }
+                />
+                <div className="sectionLabel">
+                  Background blur · {prefs.bgBlur ?? 0}px
+                </div>
+                <input
+                  type="range"
+                  aria-label="Background blur"
+                  min="0"
+                  max="20"
+                  step="2"
+                  value={prefs.bgBlur ?? 0}
+                  onChange={(e) => change({ bgBlur: Number(e.target.value) })}
+                />
+              </>
+            ) : null}
 
             <div className="sectionLabel">Chat typography</div>
             <div className="row wrap">
@@ -817,14 +1202,19 @@ export function Settings({
                 <button
                   key={id}
                   type="button"
-                  className={"secondary " + ((prefs.font || "Inter") === id ? "active" : "")}
+                  className={
+                    "secondary " +
+                    ((prefs.font || "Inter") === id ? "active" : "")
+                  }
                   onClick={() => change({ font: id })}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <div className="sectionLabel">Chat text size · {prefs.fontSize ?? 15}px</div>
+            <div className="sectionLabel">
+              Chat text size · {prefs.fontSize ?? 15}px
+            </div>
             <input
               aria-label="Chat text size"
               type="range"
@@ -836,11 +1226,18 @@ export function Settings({
             />
             <div className="sectionLabel">Reading density</div>
             <div className="row">
-              {[["compact", "Compact"], ["balanced", "Balanced"], ["relaxed", "Relaxed"]].map(([id, label]) => (
+              {[
+                ["compact", "Compact"],
+                ["balanced", "Balanced"],
+                ["relaxed", "Relaxed"],
+              ].map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
-                  className={"secondary " + ((prefs.density || "balanced") === id ? "active" : "")}
+                  className={
+                    "secondary " +
+                    ((prefs.density || "balanced") === id ? "active" : "")
+                  }
                   onClick={() => change({ density: id })}
                 >
                   {label}
@@ -852,11 +1249,18 @@ export function Settings({
             <div className="stat">
               <span>Message style</span>
               <div className="row" style={{ gap: 4 }}>
-                {[["editorial", "CLI"], ["cards", "Cards"], ["minimal", "Minimal"]].map(([id, label]) => (
+                {[
+                  ["editorial", "CLI"],
+                  ["cards", "Cards"],
+                  ["minimal", "Minimal"],
+                ].map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
-                    className={"secondary " + ((prefs.msgStyle || "editorial") === id ? "active" : "")}
+                    className={
+                      "secondary " +
+                      ((prefs.msgStyle || "editorial") === id ? "active" : "")
+                    }
                     onClick={() => change({ msgStyle: id })}
                   >
                     {label}
@@ -867,12 +1271,26 @@ export function Settings({
             <div className="stat">
               <span>Conversation width</span>
               <div className="row" style={{ gap: 4 }}>
-                {[["narrow", "Narrow"], ["standard", "Standard"], ["wide", "Wide"], ["full", "Full"]].map(([id, label]) => (
+                {[
+                  ["narrow", "Narrow"],
+                  ["standard", "Standard"],
+                  ["wide", "Wide"],
+                  ["full", "Full"],
+                ].map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
-                    className={"secondary " + ((prefs.wideChat ? "full" : (prefs.chatWidth || "standard")) === id ? "active" : "")}
-                    onClick={() => change({ chatWidth: id, wideChat: id === "full" })}
+                    className={
+                      "secondary " +
+                      ((prefs.wideChat
+                        ? "full"
+                        : prefs.chatWidth || "standard") === id
+                        ? "active"
+                        : "")
+                    }
+                    onClick={() =>
+                      change({ chatWidth: id, wideChat: id === "full" })
+                    }
                   >
                     {label}
                   </button>
@@ -882,11 +1300,18 @@ export function Settings({
             <div className="stat">
               <span>Corner roundness</span>
               <div className="row" style={{ gap: 4 }}>
-                {[["sharp", "Sharp"], ["subtle", "Subtle"], ["rounded", "Rounded"]].map(([id, label]) => (
+                {[
+                  ["sharp", "Sharp"],
+                  ["subtle", "Subtle"],
+                  ["rounded", "Rounded"],
+                ].map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
-                    className={"secondary " + ((prefs.radius || "subtle") === id ? "active" : "")}
+                    className={
+                      "secondary " +
+                      ((prefs.radius || "subtle") === id ? "active" : "")
+                    }
                     onClick={() => change({ radius: id })}
                   >
                     {label}
@@ -895,7 +1320,9 @@ export function Settings({
               </div>
             </div>
 
-            <div className="sectionLabel">Interface scale · {Math.round(prefs.zoom * 100)}%</div>
+            <div className="sectionLabel">
+              Interface scale · {Math.round(prefs.zoom * 100)}%
+            </div>
             <input
               aria-label="Interface scale"
               type="range"
@@ -908,31 +1335,80 @@ export function Settings({
 
             <div className="sectionLabel">Chat &amp; window toggles</div>
             <div className="stat">
-              <span>Color-coded tools &amp; vendor accents<small>Adds subtle color cues to tool bars and model badges.</small></span>
-              <Toggle label="Color-coded tools and vendor accents" value={prefs.colorAccents !== false} onChange={(colorAccents) => change({ colorAccents })} />
+              <span>
+                Color-coded tools &amp; vendor accents
+                <small>
+                  Adds subtle color cues to tool bars and model badges.
+                </small>
+              </span>
+              <Toggle
+                label="Color-coded tools and vendor accents"
+                value={prefs.colorAccents !== false}
+                onChange={(colorAccents) => change({ colorAccents })}
+              />
             </div>
             <div className="stat">
-              <span>Compact tool summaries<small>Group finished tool calls into a single collapsible bar per turn.</small></span>
-              <Toggle label="Compact tool summaries" value={prefs.compactTools !== false} onChange={(compactTools) => change({ compactTools })} />
+              <span>
+                Compact tool summaries
+                <small>
+                  Group finished tool calls into a single collapsible bar per
+                  turn.
+                </small>
+              </span>
+              <Toggle
+                label="Compact tool summaries"
+                value={prefs.compactTools !== false}
+                onChange={(compactTools) => change({ compactTools })}
+              />
             </div>
             <div className="stat">
               <span>Show timestamps &amp; token counts</span>
-              <Toggle label="Show timestamps and token counts" value={prefs.showMeta !== false} onChange={(showMeta) => change({ showMeta })} />
+              <Toggle
+                label="Show timestamps and token counts"
+                value={prefs.showMeta !== false}
+                onChange={(showMeta) => change({ showMeta })}
+              />
             </div>
             <div className="stat">
-              <span>Close to tray<small>Use Quit in the tray menu to exit or install updates.</small></span>
-              <Toggle label="Close to tray" value={!!prefs.backgroundMode} onChange={backgroundMode => change({backgroundMode})} />
+              <span>
+                Close to tray
+                <small>
+                  Use Quit in the tray menu to exit or install updates.
+                </small>
+              </span>
+              <Toggle
+                label="Close to tray"
+                value={!!prefs.backgroundMode}
+                onChange={(backgroundMode) => change({ backgroundMode })}
+              />
             </div>
             <div className="stat">
               <span>Reduce motion</span>
-              <Toggle label="Reduce motion" value={prefs.reduce} onChange={(reduce) => change({ reduce })} />
+              <Toggle
+                label="Reduce motion"
+                value={prefs.reduce}
+                onChange={(reduce) => change({ reduce })}
+              />
             </div>
             <div className="stat">
-              <span>Keep the background animating when unfocused<small>Smooth frame rate even behind other windows with no focus flicker. Minimized windows still pause.</small></span>
-              <Toggle label="Keep animating in the background" value={prefs.live !== false} onChange={(live) => change({ live })} />
+              <span>
+                Keep the background animating when unfocused
+                <small>
+                  Smooth frame rate even behind other windows with no focus
+                  flicker. Minimized windows still pause.
+                </small>
+              </span>
+              <Toggle
+                label="Keep animating in the background"
+                value={prefs.live !== false}
+                onChange={(live) => change({ live })}
+              />
             </div>
 
-            <div className="row" style={{ marginTop: 18, justifyContent: "flex-end" }}>
+            <div
+              className="row"
+              style={{ marginTop: 18, justifyContent: "flex-end" }}
+            >
               <button
                 type="button"
                 className="secondary"

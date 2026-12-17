@@ -6,7 +6,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { parseVerifyCliArgs, runVerifyArtifact, verifyArtifactTool } from "../desktop/verify-tool.mjs";
+import {
+  parseVerifyCliArgs,
+  runVerifyArtifact,
+  verifyArtifactTool,
+} from "../desktop/verify-tool.mjs";
 import { selectTasks } from "../lab/fixtures.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -18,8 +22,14 @@ test("verifyArtifactTool is exposed only in code mode and rejects path traversal
     assert.equal(verifyArtifactTool(dir, "plan"), null);
     const tool = verifyArtifactTool(dir, "code");
     assert.equal(tool.name, "verify_artifact");
-    await assert.rejects(() => runVerifyArtifact(dir, { path: "../outside.json" }), /project folder/);
-    await assert.rejects(() => runVerifyArtifact(dir, { path: "/etc/passwd" }), /project folder/);
+    await assert.rejects(
+      () => runVerifyArtifact(dir, { path: "../outside.json" }),
+      /project folder/,
+    );
+    await assert.rejects(
+      () => runVerifyArtifact(dir, { path: "/etc/passwd" }),
+      /project folder/,
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -33,7 +43,10 @@ test("verify_artifact validates CSV, JSON, and JSONL numeric totals and catches 
       'site,region,mwh,cost\n"Alpha, North",North,120.5,4800\nBeta,South,79.5,3200\n',
       "utf8",
     );
-    const goodCsv = await runVerifyArtifact(dir, { path: "ledger.csv", mustContain: ["Alpha", "4800"] });
+    const goodCsv = await runVerifyArtifact(dir, {
+      path: "ledger.csv",
+      mustContain: ["Alpha", "4800"],
+    });
     assert.equal(goodCsv.ok, true, JSON.stringify(goodCsv));
     assert.equal(goodCsv.rowCount, 2);
     assert.equal(goodCsv.numericColumns.mwh.sum, 200);
@@ -47,15 +60,28 @@ test("verify_artifact validates CSV, JSON, and JSONL numeric totals and catches 
 
     await writeFile(
       join(dir, "sim.json"),
-      JSON.stringify({ units: "K", runs: [{ n: 10, err: 0.04 }, { n: 20, err: 0.01 }] }),
+      JSON.stringify({
+        units: "K",
+        runs: [
+          { n: 10, err: 0.04 },
+          { n: 20, err: 0.01 },
+        ],
+      }),
       "utf8",
     );
-    const goodJson = await runVerifyArtifact(dir, { path: "sim.json", mustContain: ["K"] });
+    const goodJson = await runVerifyArtifact(dir, {
+      path: "sim.json",
+      mustContain: ["K"],
+    });
     assert.equal(goodJson.ok, true);
     assert.equal(goodJson.rowCount, 2);
     assert.equal(goodJson.numericColumns.err.min, 0.01);
 
-    await writeFile(join(dir, "rows.jsonl"), '{"id":1,"v":10}\n{"id":2,"v":15}\n', "utf8");
+    await writeFile(
+      join(dir, "rows.jsonl"),
+      '{"id":1,"v":10}\n{"id":2,"v":15}\n',
+      "utf8",
+    );
     const goodJsonl = await runVerifyArtifact(dir, { path: "rows.jsonl" });
     assert.equal(goodJsonl.ok, true);
     assert.equal(goodJsonl.numericColumns.v.sum, 25);
@@ -63,7 +89,9 @@ test("verify_artifact validates CSV, JSON, and JSONL numeric totals and catches 
     await writeFile(
       join(dir, "nested-bad.json"),
       JSON.stringify({
-        meshes: [{ N: 3, profile: [{ x: 0, T: 300 }, { x: 0.5, T: 320 }, { x: 1 }] }],
+        meshes: [
+          { N: 3, profile: [{ x: 0, T: 300 }, { x: 0.5, T: 320 }, { x: 1 }] },
+        ],
         convergence: { order: null },
       }),
       "utf8",
@@ -71,7 +99,11 @@ test("verify_artifact validates CSV, JSON, and JSONL numeric totals and catches 
     const badNested = await runVerifyArtifact(dir, { path: "nested-bad.json" });
     assert.equal(badNested.ok, false);
     assert.ok(badNested.nestedNullPaths.includes("convergence.order"));
-    assert.ok(badNested.schemaIssues.some((s) => /profile\[2\] missing key\(s\): T/.test(s)));
+    assert.ok(
+      badNested.schemaIssues.some((s) =>
+        /profile\[2\] missing key\(s\): T/.test(s),
+      ),
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -97,7 +129,10 @@ test("verify_artifact validates HTML desktop/mobile layout, screenshots, and cat
     assert.equal(good.consoleErrors.length, 0);
     assert.equal(good.desktop.overflowPx, 0);
     assert.equal(good.mobile.overflowPx, 0);
-    assert.ok(existsSync(join(dir, "shots/good.png")), "screenshot written inside workspace");
+    assert.ok(
+      existsSync(join(dir, "shots/good.png")),
+      "screenshot written inside workspace",
+    );
 
     await writeFile(
       join(dir, "bad.html"),
@@ -146,7 +181,15 @@ test("verify_artifact parses PDF reports for searchable text, provenance, and co
 });
 
 test("verify-tool.mjs works as a standalone CLI returning JSON and exit code 0/1", async () => {
-  const parsed = parseVerifyCliArgs(["out.html", "--must", "Total", "--selector", "#kpi", "--screenshot", "p.png"]);
+  const parsed = parseVerifyCliArgs([
+    "out.html",
+    "--must",
+    "Total",
+    "--selector",
+    "#kpi",
+    "--screenshot",
+    "p.png",
+  ]);
   assert.equal(parsed.path, "out.html");
   assert.deepEqual(parsed.mustContain, ["Total"]);
   assert.deepEqual(parsed.selectors, ["#kpi"]);
@@ -154,16 +197,37 @@ test("verify-tool.mjs works as a standalone CLI returning JSON and exit code 0/1
 
   const dir = await mkdtemp(join(tmpdir(), "uad-vtool-cli-"));
   try {
-    await writeFile(join(dir, "ok.json"), JSON.stringify([{ k: "a", v: 10 }, { k: "b", v: 25 }]), "utf8");
+    await writeFile(
+      join(dir, "ok.json"),
+      JSON.stringify([
+        { k: "a", v: 10 },
+        { k: "b", v: 25 },
+      ]),
+      "utf8",
+    );
     const script = resolve("desktop/verify-tool.mjs");
-    const { stdout } = await execFileAsync(process.execPath, [script, "ok.json", "--cwd", dir, "--must", "25"]);
+    const { stdout } = await execFileAsync(process.execPath, [
+      script,
+      "ok.json",
+      "--cwd",
+      dir,
+      "--must",
+      "25",
+    ]);
     const report = JSON.parse(stdout);
     assert.equal(report.ok, true);
     assert.equal(report.numericColumns.v.sum, 35);
 
     let failedCode = 0;
     try {
-      await execFileAsync(process.execPath, [script, "ok.json", "--cwd", dir, "--must", "MISSING_TOKEN"]);
+      await execFileAsync(process.execPath, [
+        script,
+        "ok.json",
+        "--cwd",
+        dir,
+        "--must",
+        "MISSING_TOKEN",
+      ]);
     } catch (e) {
       failedCode = e.code;
     }

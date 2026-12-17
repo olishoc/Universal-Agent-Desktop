@@ -1,15 +1,17 @@
 // Erg: relight a camera-projected relief mesh, using the supersampled bake in scripts/erg.
 // UVs and the field run top to bottom. The upper half holds normalized proximity,
 // the lower half stores exposure to crest winds. Limit camera travel at depth breaks.
-import radiance from '../erg.webp';
-import field from '../erg-field.webp';
+import radiance from "../erg.webp";
+import field from "../erg-field.webp";
 
 const header = `#version 300 es
 precision highp float;
 uniform sampler2D terrain;
 uniform float clock;
 `;
-const vertex = header + `
+const vertex =
+  header +
+  `
 uniform vec2 eye, extent;
 out vec2 uv;
 out float near;
@@ -22,7 +24,9 @@ void main() {
   vec2 p = (uv-center-camera*(near-.17))*2./extent;
   gl_Position = vec4(p.x,-p.y,.5-near,1.);
 }`;
-const fragment = header + `
+const fragment =
+  header +
+  `
 uniform sampler2D sand, wind;
 in vec2 uv;
 in float near;
@@ -73,83 +77,135 @@ void main() {
 }`;
 
 export function createErg(canvas) {
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'low-power'});
-  if(!gl) throw Error('WebGL2 unavailable');
-  const program=gl.createProgram();
-  const textures=[],images=[];
-  let disposed=false, loaded=0, last;
-  canvas.style.opacity='0'; // Keep the CSS poster visible through decode and first upload.
-  function dispose(){
-    disposed=true;
-    for(const image of images) image.onload=image.onerror=null;
-    for(const tex of textures) gl.deleteTexture(tex);
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: false,
+    powerPreference: "low-power",
+  });
+  if (!gl) throw Error("WebGL2 unavailable");
+  const program = gl.createProgram();
+  const textures = [],
+    images = [];
+  let disposed = false,
+    loaded = 0,
+    last;
+  canvas.style.opacity = "0"; // Keep the CSS poster visible through decode and first upload.
+  function dispose() {
+    disposed = true;
+    for (const image of images) image.onload = image.onerror = null;
+    for (const tex of textures) gl.deleteTexture(tex);
     gl.deleteProgram(program);
     gl.deleteBuffer(indices);
-    canvas.style.opacity='';
+    canvas.style.opacity = "";
   }
-  const indices=gl.createBuffer();
-  function texture(unit,name,wrap){
-    gl.activeTexture(gl.TEXTURE0+unit);
-    const tex=gl.createTexture();
+  const indices = gl.createBuffer();
+  function texture(unit, name, wrap) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const tex = gl.createTexture();
     textures.push(tex);
-    gl.bindTexture(gl.TEXTURE_2D,tex);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,unit===0?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
-    gl.uniform1i(gl.getUniformLocation(program,name),unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      unit === 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
+    gl.uniform1i(gl.getUniformLocation(program, name), unit);
   }
-  const location=gl.getUniformLocation.bind(gl,program);
-  let clock,eye,extent;
-  function draw(t,x,y){
-    if(disposed) return;
-    if(loaded!==2){last=[t,x,y];return;}
-    const ratio=canvas.width/canvas.height*9/16;
-    gl.viewport(0,0,canvas.width,canvas.height);
-    gl.uniform1f(clock,t);
-    gl.uniform2f(eye,x,y);
-    gl.uniform2f(extent,.987*Math.min(1,ratio),.987*Math.min(1,1/ratio));
-    gl.drawElements(gl.TRIANGLES,320*180*6,gl.UNSIGNED_SHORT,0);
-    if(canvas.style.opacity!=='1') canvas.style.opacity='1';
+  const location = gl.getUniformLocation.bind(gl, program);
+  let clock, eye, extent;
+  function draw(t, x, y) {
+    if (disposed) return;
+    if (loaded !== 2) {
+      last = [t, x, y];
+      return;
+    }
+    const ratio = ((canvas.width / canvas.height) * 9) / 16;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(clock, t);
+    gl.uniform2f(eye, x, y);
+    gl.uniform2f(
+      extent,
+      0.987 * Math.min(1, ratio),
+      0.987 * Math.min(1, 1 / ratio),
+    );
+    gl.drawElements(gl.TRIANGLES, 320 * 180 * 6, gl.UNSIGNED_SHORT, 0);
+    if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
   }
   try {
-    for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
-      const shader=gl.createShader(type);
-      gl.shaderSource(shader,src);
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, src);
       gl.compileShader(shader);
-      gl.attachShader(program,shader);
+      gl.attachShader(program, shader);
       gl.deleteShader(shader);
-      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(shader));
     }
     gl.linkProgram(program);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    clock=location('clock');eye=location('eye');extent=location('extent');
-    const faces=new Uint16Array(320*180*6);
-    for(let j=0,k=0;j<180;j++) for(let i=0;i<320;i++){
-      const a=j*321+i;
-      faces.set([a,a+321,a+1,a+1,a+321,a+322],k);k+=6;
-    }
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indices);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW);
-    texture(2,'wind',gl.REPEAT);
-    let seed=2361;
-    const noise=Uint8Array.from({length:65536},()=> (seed=Math.imul(seed,1664525)+1013904223|0)>>>24);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,256,0,gl.RED,gl.UNSIGNED_BYTE,noise);
-    for(const [unit,url] of [radiance,field].entries()){
-      const image=new Image();
+    clock = location("clock");
+    eye = location("eye");
+    extent = location("extent");
+    const faces = new Uint16Array(320 * 180 * 6);
+    for (let j = 0, k = 0; j < 180; j++)
+      for (let i = 0; i < 320; i++) {
+        const a = j * 321 + i;
+        faces.set([a, a + 321, a + 1, a + 1, a + 321, a + 322], k);
+        k += 6;
+      }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
+    texture(2, "wind", gl.REPEAT);
+    let seed = 2361;
+    const noise = Uint8Array.from(
+      { length: 65536 },
+      () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 24,
+    );
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      256,
+      256,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      noise,
+    );
+    for (const [unit, url] of [radiance, field].entries()) {
+      const image = new Image();
       images.push(image);
-      image.onload=()=>{
-        if(disposed || gl.isContextLost()) return;
-        texture(unit,unit?'terrain':'sand',gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D,0,unit?gl.R8:gl.RGBA,unit?gl.RED:gl.RGBA,gl.UNSIGNED_BYTE,image);
-        if(!unit) gl.generateMipmap(gl.TEXTURE_2D);
-        if(++loaded===2 && last) draw(...last);
+      image.onload = () => {
+        if (disposed || gl.isContextLost()) return;
+        texture(unit, unit ? "terrain" : "sand", gl.CLAMP_TO_EDGE);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          unit ? gl.R8 : gl.RGBA,
+          unit ? gl.RED : gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          image,
+        );
+        if (!unit) gl.generateMipmap(gl.TEXTURE_2D);
+        if (++loaded === 2 && last) draw(...last);
       };
-      image.onerror=()=>{canvas.dataset.status='poster';};
-      image.src=url;
+      image.onerror = () => {
+        canvas.dataset.status = "poster";
+      };
+      image.src = url;
     }
-  }catch(error){dispose();throw error;}
-  return {draw,dispose};
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return { draw, dispose };
 }

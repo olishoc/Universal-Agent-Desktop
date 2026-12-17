@@ -16,7 +16,12 @@ function expand(pattern) {
         if (existsSync(p)) next.push(p);
         continue;
       }
-      const re = new RegExp("^" + part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i");
+      const re = new RegExp(
+        "^" +
+          part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") +
+          "$",
+        "i",
+      );
       let names = [];
       try {
         names = readdirSync(dir);
@@ -26,31 +31,66 @@ function expand(pattern) {
     found = next;
     if (!found.length) return null;
   }
-  return found.filter((p) => {
-    try {
-      return statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  }).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0] || null;
+  return (
+    found
+      .filter((p) => {
+        try {
+          return statSync(p).isFile();
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0] ||
+    null
+  );
 }
 
 function catalog({ pf, pf86, local, programs, home }) {
   const winget = join(local, "Microsoft/WinGet/Packages");
   return {
     Engineering: {
-      XFOIL: [`${winget}/MIT.XFOIL_*/xfoil.exe`, `${pf}/XFOIL*/xfoil.exe`, `${pf86}/XFOIL*/xfoil.exe`, "C:/tools/xfoil*/xfoil.exe"],
-      XFLR5: [`${pf}/XFLR5*/xflr5.exe`, `${pf86}/XFLR5*/xflr5.exe`, `${winget}/*XFLR5*/xflr5.exe`, `${winget}/*XFLR5*/*/xflr5.exe`, "C:/tools/xflr5*/xflr5.exe"],
+      XFOIL: [
+        `${winget}/MIT.XFOIL_*/xfoil.exe`,
+        `${pf}/XFOIL*/xfoil.exe`,
+        `${pf86}/XFOIL*/xfoil.exe`,
+        "C:/tools/xfoil*/xfoil.exe",
+      ],
+      XFLR5: [
+        `${pf}/XFLR5*/xflr5.exe`,
+        `${pf86}/XFLR5*/xflr5.exe`,
+        `${winget}/*XFLR5*/xflr5.exe`,
+        `${winget}/*XFLR5*/*/xflr5.exe`,
+        "C:/tools/xflr5*/xflr5.exe",
+      ],
       QBlade: [`${pf}/QBlade*/QBlade*.exe`, "C:/tools/QBlade*/QBlade*.exe"],
-      OpenVSP: [`${pf}/OpenVSP*/vsp.exe`, `${winget}/*OpenVSP*/OpenVSP*/vsp.exe`, "C:/tools/OpenVSP*/vsp.exe"],
+      OpenVSP: [
+        `${pf}/OpenVSP*/vsp.exe`,
+        `${winget}/*OpenVSP*/OpenVSP*/vsp.exe`,
+        "C:/tools/OpenVSP*/vsp.exe",
+      ],
       OpenRocket: [`${pf}/OpenRocket/OpenRocket.exe`],
-      PrePoMax: [`${pf}/PrePoMax*/PrePoMax.exe`, "C:/tools/PrePoMax*/PrePoMax.exe", `${home}/PrePoMax*/PrePoMax.exe`],
-      "Elmer FEM": [`${pf}/Elmer */bin/ElmerGUI.exe`, "C:/tools/ElmerFEM*/bin/ElmerGUI.exe"],
-      Gmsh: [`${pf}/gmsh*/gmsh.exe`, `${winget}/*Gmsh*/gmsh*/gmsh.exe`, `${programs}/FreeCAD */bin/gmsh.exe`],
+      PrePoMax: [
+        `${pf}/PrePoMax*/PrePoMax.exe`,
+        "C:/tools/PrePoMax*/PrePoMax.exe",
+        `${home}/PrePoMax*/PrePoMax.exe`,
+      ],
+      "Elmer FEM": [
+        `${pf}/Elmer */bin/ElmerGUI.exe`,
+        "C:/tools/ElmerFEM*/bin/ElmerGUI.exe",
+      ],
+      Gmsh: [
+        `${pf}/gmsh*/gmsh.exe`,
+        `${winget}/*Gmsh*/gmsh*/gmsh.exe`,
+        `${programs}/FreeCAD */bin/gmsh.exe`,
+      ],
       ParaView: [`${pf}/ParaView */bin/paraview.exe`],
       SU2: [`${pf}/SU2*/bin/SU2_CFD.exe`],
       CloudCompare: [`${pf}/CloudCompare/CloudCompare.exe`],
-      Octave: [`${programs}/GNU Octave/Octave-*/octave.vbs`, `${pf}/GNU Octave/Octave-*/octave.vbs`, `${programs}/GNU Octave/Octave-*/mingw64/bin/octave-gui.exe`],
+      Octave: [
+        `${programs}/GNU Octave/Octave-*/octave.vbs`,
+        `${pf}/GNU Octave/Octave-*/octave.vbs`,
+        `${programs}/GNU Octave/Octave-*/mingw64/bin/octave-gui.exe`,
+      ],
       Scilab: [`${pf}/scilab-*/bin/WScilex.exe`],
       OpenModelica: [`${pf}/OpenModelica*/bin/OMEdit.exe`],
       Gnuplot: [`${pf}/gnuplot/bin/wgnuplot.exe`],
@@ -59,16 +99,32 @@ function catalog({ pf, pf86, local, programs, home }) {
       KiCad: [`${pf}/KiCad/*/bin/kicad.exe`],
       LibrePCB: [`${pf}/LibrePCB/bin/librepcb.exe`],
       "Horizon EDA": [`${pf}/Horizon EDA/bin/horizon-eda.exe`],
-      Freerouting: [`${local}/freerouting/freerouting.exe`, `${pf}/freerouting/freerouting.exe`],
+      Freerouting: [
+        `${local}/freerouting/freerouting.exe`,
+        `${pf}/freerouting/freerouting.exe`,
+      ],
       "Qucs-S": [`${pf}/Qucs-S/bin/qucs-s.exe`],
-      LTspice: [`${local}/Programs/ADI/LTspice/LTspice.exe`, `${pf}/ADI/LTspice/LTspice.exe`, `${pf}/LTC/LTspice/LTspice.exe`],
-      PulseView: [`${pf86}/sigrok/PulseView/pulseview.exe`, `${pf}/sigrok/PulseView/pulseview.exe`],
-      "Arduino IDE": [`${pf}/Arduino IDE/Arduino IDE.exe`, `${winget}/ArduinoSA.IDE.stable_*/Arduino IDE.exe`],
+      LTspice: [
+        `${local}/Programs/ADI/LTspice/LTspice.exe`,
+        `${pf}/ADI/LTspice/LTspice.exe`,
+        `${pf}/LTC/LTspice/LTspice.exe`,
+      ],
+      PulseView: [
+        `${pf86}/sigrok/PulseView/pulseview.exe`,
+        `${pf}/sigrok/PulseView/pulseview.exe`,
+      ],
+      "Arduino IDE": [
+        `${pf}/Arduino IDE/Arduino IDE.exe`,
+        `${winget}/ArduinoSA.IDE.stable_*/Arduino IDE.exe`,
+      ],
     },
     "3D & CAD": {
       Blender: [`${pf}/Blender Foundation/Blender */blender.exe`],
       FreeCAD: [`${pf}/FreeCAD */bin/freecad.exe`],
-      SolveSpace: [`${winget}/SolveSpace.SolveSpace_*/solvespace*.exe`, `${pf}/SolveSpace/solvespace.exe`],
+      SolveSpace: [
+        `${winget}/SolveSpace.SolveSpace_*/solvespace*.exe`,
+        `${pf}/SolveSpace/solvespace.exe`,
+      ],
       "Dune 3D": [`${pf}/Dune 3D/dune3d.exe`],
       LibreCAD: [`${pf}/LibreCAD/LibreCAD.exe`],
       OpenSCAD: [`${pf}/OpenSCAD/openscad.exe`],
@@ -76,21 +132,36 @@ function catalog({ pf, pf86, local, programs, home }) {
       Inkscape: [`${pf}/Inkscape/bin/inkscape.exe`],
       GIMP: [`${pf}/GIMP */bin/gimp-3*.exe`],
       Krita: [`${pf}/Krita (x64)/bin/krita.exe`],
-      Godot: [`${winget}/GodotEngine.GodotEngine_*/Godot_*_win64.exe`, `${pf}/Godot*/Godot*.exe`, "C:/tools/Godot*/Godot_*_win64.exe"],
+      Godot: [
+        `${winget}/GodotEngine.GodotEngine_*/Godot_*_win64.exe`,
+        `${pf}/Godot*/Godot*.exe`,
+        "C:/tools/Godot*/Godot_*_win64.exe",
+      ],
     },
     "Drones & printing": {
       "Mission Planner": [`${pf86}/Mission Planner/MissionPlanner.exe`],
-      QGroundControl: [`${pf}/QGroundControl/bin/QGroundControl.exe`, `${pf}/QGroundControl/QGroundControl.exe`],
-      "INAV Configurator": [`${pf86}/inav-configurator/inav-configurator.exe`, `${pf}/inav-configurator/inav-configurator.exe`],
+      QGroundControl: [
+        `${pf}/QGroundControl/bin/QGroundControl.exe`,
+        `${pf}/QGroundControl/QGroundControl.exe`,
+      ],
+      "INAV Configurator": [
+        `${pf86}/inav-configurator/inav-configurator.exe`,
+        `${pf}/inav-configurator/inav-configurator.exe`,
+      ],
       OrcaSlicer: [`${pf}/OrcaSlicer/orca-slicer.exe`],
       PrusaSlicer: [`${pf}/Prusa3D/PrusaSlicer/prusa-slicer.exe`],
       "UltiMaker Cura": [`${pf}/UltiMaker Cura */UltiMaker-Cura.exe`],
     },
     Code: {
       "VS Code": [`${pf}/Microsoft VS Code/Code.exe`],
-      Cursor: [`${programs}/cursor/Cursor.exe`, `${programs}/cursor/_/Cursor.exe`],
+      Cursor: [
+        `${programs}/cursor/Cursor.exe`,
+        `${programs}/cursor/_/Cursor.exe`,
+      ],
       Antigravity: [`${programs}/antigravity/Antigravity.exe`],
-      "Visual Studio": [`${pf}/Microsoft Visual Studio/2022/*/Common7/IDE/devenv.exe`],
+      "Visual Studio": [
+        `${pf}/Microsoft Visual Studio/2022/*/Common7/IDE/devenv.exe`,
+      ],
       "Notepad++": [`${pf}/Notepad++/notepad++.exe`],
       WinMerge: [`${pf}/WinMerge/WinMergeU.exe`],
       "Git Bash": [`${pf}/Git/git-bash.exe`],
@@ -110,7 +181,10 @@ function catalog({ pf, pf86, local, programs, home }) {
     },
     Media: {
       "OBS Studio": [`${pf}/obs-studio/bin/64bit/obs64.exe`],
-      Audacity: [`${pf}/Audacity 4/bin/Audacity4.exe`, `${pf}/Audacity/Audacity.exe`],
+      Audacity: [
+        `${pf}/Audacity 4/bin/Audacity4.exe`,
+        `${pf}/Audacity/Audacity.exe`,
+      ],
       HandBrake: [`${pf}/HandBrake/HandBrake.exe`],
       VLC: [`${pf}/VideoLAN/VLC/vlc.exe`],
       Brave: [`${pf}/BraveSoftware/Brave-Browser/Application/brave.exe`],
@@ -146,7 +220,13 @@ const shortcuts = {
 };
 
 function startMenu(env) {
-  const roots = [join(env.ProgramData || "C:/ProgramData", "Microsoft/Windows/Start Menu/Programs"), join(env.APPDATA || "", "Microsoft/Windows/Start Menu/Programs")];
+  const roots = [
+    join(
+      env.ProgramData || "C:/ProgramData",
+      "Microsoft/Windows/Start Menu/Programs",
+    ),
+    join(env.APPDATA || "", "Microsoft/Windows/Start Menu/Programs"),
+  ];
   const out = new Map();
   const walk = (dir, depth) => {
     let entries = [];
@@ -174,8 +254,14 @@ function discoverApps(dirs, env = process.env) {
   for (const [group, list] of Object.entries(catalog(dirs)))
     for (const [name, patterns] of Object.entries(list)) {
       // Installers put an app in Program Files (everyone) or AppData\Local\Programs (this user): try both.
-      const both = patterns.flatMap((p) => (dirs.programs && p.startsWith(`${dirs.pf}/`) ? [p, dirs.programs + p.slice(dirs.pf.length)] : [p]));
-      const found = both.map((p) => expand(p.replace(/\//g, "\\"))).find(Boolean);
+      const both = patterns.flatMap((p) =>
+        dirs.programs && p.startsWith(`${dirs.pf}/`)
+          ? [p, dirs.programs + p.slice(dirs.pf.length)]
+          : [p],
+      );
+      const found = both
+        .map((p) => expand(p.replace(/\//g, "\\")))
+        .find(Boolean);
       if (found) {
         apps[name] = found;
         groups[name] = group;
@@ -183,10 +269,19 @@ function discoverApps(dirs, env = process.env) {
     }
   const links = startMenu(env);
   for (const [want, group] of Object.entries(shortcuts)) {
-    const re = new RegExp("^" + want.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i");
+    const re = new RegExp(
+      "^" +
+        want.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") +
+        "$",
+      "i",
+    );
     const hit = [...links.keys()].find((n) => re.test(n));
     const label = hit?.replace(/\s+\d+(\.\d+)*$/, "");
-    if (hit && !apps[label] && !Object.keys(apps).some((a) => a.toLowerCase() === label.toLowerCase())) {
+    if (
+      hit &&
+      !apps[label] &&
+      !Object.keys(apps).some((a) => a.toLowerCase() === label.toLowerCase())
+    ) {
       apps[label] = links.get(hit);
       groups[label] = group;
     }

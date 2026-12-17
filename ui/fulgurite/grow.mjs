@@ -27,11 +27,17 @@ export const rng = (seed) => {
 // that sits a little off centre, as real ones do. Returns an SVG path in a box of `size`.
 export function markPath(size = 24) {
   const r = rng(hash("UAD"));
-  const waves = [2, 3, 4, 5, 7].map((k) => [k, (0.6 / k) * (0.5 + r()), r() * Math.PI * 2]);
+  const waves = [2, 3, 4, 5, 7].map((k) => [
+    k,
+    (0.6 / k) * (0.5 + r()),
+    r() * Math.PI * 2,
+  ]);
   const n = 140;
   // The crust: fused grains, a jagged edge at the scale of a few grains.
   const raw = Array.from({ length: n }, () => (r() - 0.5) * 0.62);
-  const crust = raw.map((v, i) => 0.5 * v + 0.25 * (raw[(i + 1) % n] + raw[(i + n - 1) % n]));
+  const crust = raw.map(
+    (v, i) => 0.5 * v + 0.25 * (raw[(i + 1) % n] + raw[(i + n - 1) % n]),
+  );
   const s = size / 24,
     c = 12 * s;
   let d = "";
@@ -39,12 +45,19 @@ export function markPath(size = 24) {
     const a = (i / n) * Math.PI * 2;
     let k = 10.1 + crust[i];
     for (const [f, amp, ph] of waves) k += amp * Math.sin(f * a + ph);
-    d += (i ? "L" : "M") + (c + Math.cos(a) * k * s).toFixed(2) + " " + (c + Math.sin(a) * k * s).toFixed(2);
+    d +=
+      (i ? "L" : "M") +
+      (c + Math.cos(a) * k * s).toFixed(2) +
+      " " +
+      (c + Math.sin(a) * k * s).toFixed(2);
   }
   const h = 4.7 * s,
     hx = c + 0.45 * s,
     hy = c - 0.3 * s;
-  return d + `ZM${(hx + h).toFixed(2)} ${hy.toFixed(2)}a${h.toFixed(2)} ${h.toFixed(2)} 0 1 0 ${(-2 * h).toFixed(2)} 0a${h.toFixed(2)} ${h.toFixed(2)} 0 1 0 ${(2 * h).toFixed(2)} 0Z`;
+  return (
+    d +
+    `ZM${(hx + h).toFixed(2)} ${hy.toFixed(2)}a${h.toFixed(2)} ${h.toFixed(2)} 0 1 0 ${(-2 * h).toFixed(2)} 0a${h.toFixed(2)} ${h.toFixed(2)} 0 1 0 ${(2 * h).toFixed(2)} 0Z`
+  );
 }
 const gauss = (r) => (r() + r() + r() + r() - 2) * 1.732;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -52,13 +65,20 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const KINDS = [
   [/^@user$/, "turn"],
   [/^todo/i, "other"],
-  [/^(read|read_file|view|cat|recall_output|open_file|notebook_read)$/i, "read"],
-  [/^(grep|find|ls|glob|search|list|list_dir|list_files|recall_memory|memory|codebase_search|search_files|locate_symbol|project_map)$/i, "look"],
+  [
+    /^(read|read_file|view|cat|recall_output|open_file|notebook_read)$/i,
+    "read",
+  ],
+  [
+    /^(grep|find|ls|glob|search|list|list_dir|list_files|recall_memory|memory|codebase_search|search_files|locate_symbol|project_map)$/i,
+    "look",
+  ],
   [/(edit|write|patch|replace|create_file|insert)/i, "edit"],
   [/^(bash|shell|terminal|exec|run|command|powershell|python|node)$/i, "shell"],
   [/(web|browse|browser|fetch|http|url)/i, "web"],
 ];
-export const kindOf = (name = "") => KINDS.find(([re]) => re.test(name))?.[1] || "other";
+export const kindOf = (name = "") =>
+  KINDS.find(([re]) => re.test(name))?.[1] || "other";
 
 export function commandHead(command = "") {
   for (let part of String(command).split(/&&|\|\||;|\n|\|/)) {
@@ -66,13 +86,21 @@ export function commandHead(command = "") {
       .trim()
       .replace(/^(sudo|time|env|nohup|timeout\s+\S+)\s+/, "")
       .replace(/^([A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "");
-    if (!part || /^(cd|export|set|source|\.|echo|true|false)\b/.test(part)) continue;
-    return part.split(/\s+/)[0].split("/").pop().replace(/[^\w.+-]/g, "") || "sh";
+    if (!part || /^(cd|export|set|source|\.|echo|true|false)\b/.test(part))
+      continue;
+    return (
+      part
+        .split(/\s+/)[0]
+        .split("/")
+        .pop()
+        .replace(/[^\w.+-]/g, "") || "sh"
+    );
   }
   return "sh";
 }
 
-const segments = (target) => String(target).replace(/^\.\//, "").split(/[\\/]/).filter(Boolean);
+const segments = (target) =>
+  String(target).replace(/^\.\//, "").split(/[\\/]/).filter(Boolean);
 
 function keyOf(kind, target) {
   if (kind === "web") {
@@ -91,7 +119,12 @@ function keyOf(kind, target) {
 }
 
 function subOf(kind, target) {
-  if (kind === "shell") return String(target).replace(/^.*?\b(\w+)\s+/, "").split(/\s+/)[0] || "";
+  if (kind === "shell")
+    return (
+      String(target)
+        .replace(/^.*?\b(\w+)\s+/, "")
+        .split(/\s+/)[0] || ""
+    );
   if (kind === "web") {
     try {
       return new URL(target).pathname.split("/")[1] || "";
@@ -106,7 +139,14 @@ function subOf(kind, target) {
 export function events(shape) {
   return (shape?.events || []).map(([t, name, target = "", failed]) => {
     const kind = kindOf(name);
-    return { t, kind, target, failed: !!failed, key: keyOf(kind, target), sub: subOf(kind, target) };
+    return {
+      t,
+      kind,
+      target,
+      failed: !!failed,
+      key: keyOf(kind, target),
+      sub: subOf(kind, target),
+    };
   });
 }
 
@@ -114,12 +154,20 @@ export function events(shape) {
 export function tally(shape) {
   const list = events(shape);
   const count = (k) => list.filter((e) => e.kind === k).length;
-  const times = list.map((e) => e.t).filter((t) => t > 0).sort((a, b) => a - b);
+  const times = list
+    .map((e) => e.t)
+    .filter((t) => t > 0)
+    .sort((a, b) => a - b);
   let active = 0;
-  for (let i = 1; i < times.length; i++) active += Math.min(times[i] - times[i - 1], 8 * 60000);
+  for (let i = 1; i < times.length; i++)
+    active += Math.min(times[i] - times[i - 1], 8 * 60000);
   const places = new Map();
   const weigh = (e, w) => {
-    if (!["edit", "read", "look"].includes(e.kind) || /^([a-z]:|\/)/i.test(e.target)) return;
+    if (
+      !["edit", "read", "look"].includes(e.kind) ||
+      /^([a-z]:|\/)/i.test(e.target)
+    )
+      return;
     const dir = segments(e.target).slice(0, -1).slice(0, 2).join("/");
     places.set(dir, (places.get(dir) || 0) + w);
   };
@@ -146,7 +194,9 @@ export function shapeFromRows(rows = [], { id = "", cwd = "" } = {}) {
   const rel = (p) => {
     if (!p || !cwd) return p || "";
     const base = cwd.replace(/[\\/]+$/, "");
-    return p.startsWith(base + "/") || p.startsWith(base + "\\") ? p.slice(base.length + 1) : p;
+    return p.startsWith(base + "/") || p.startsWith(base + "\\")
+      ? p.slice(base.length + 1)
+      : p;
   };
   let clock = 0;
   for (const row of rows) {
@@ -155,10 +205,23 @@ export function shapeFromRows(rows = [], { id = "", cwd = "" } = {}) {
     for (const call of row.calls || []) {
       let args = {};
       try {
-        args = typeof call.args === "string" ? JSON.parse(call.args) : call.args || {};
+        args =
+          typeof call.args === "string"
+            ? JSON.parse(call.args)
+            : call.args || {};
       } catch {}
-      const target = rel(call.path || args?.path || args?.file_path || "") || args?.command || args?.url || args?.query || "";
-      const event = [t, String(call.name || ""), String(target).slice(0, 240), 0];
+      const target =
+        rel(call.path || args?.path || args?.file_path || "") ||
+        args?.command ||
+        args?.url ||
+        args?.query ||
+        "";
+      const event = [
+        t,
+        String(call.name || ""),
+        String(target).slice(0, 240),
+        0,
+      ];
       out.push(event);
       if (call.id) open.set(String(call.id), event);
     }
@@ -167,19 +230,31 @@ export function shapeFromRows(rows = [], { id = "", cwd = "" } = {}) {
       if (event) event[3] = 1;
     }
   }
-  return { id, cwd, started: out[0]?.[0] || 0, ended: out.at(-1)?.[0] || 0, events: out };
+  return {
+    id,
+    cwd,
+    started: out[0]?.[0] || 0,
+    ended: out.at(-1)?.[0] || 0,
+    events: out,
+  };
 }
 
 // Point and heading at fraction v along a polyline of {x, y, r}.
 function along(points, v) {
   const last = points.length - 1;
-  if (last < 1) return { x: points[0].x, y: points[0].y, r: points[0].r, a: Math.PI / 2 };
+  if (last < 1)
+    return { x: points[0].x, y: points[0].y, r: points[0].r, a: Math.PI / 2 };
   const f = clamp(v, 0, 1) * last;
   const i = Math.min(last - 1, Math.floor(f)),
     k = f - i;
   const p = points[i],
     q = points[i + 1];
-  return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, r: p.r + (q.r - p.r) * k, a: Math.atan2(q.y - p.y, q.x - p.x) };
+  return {
+    x: p.x + (q.x - p.x) * k,
+    y: p.y + (q.y - p.y) * k,
+    r: p.r + (q.r - p.r) * k,
+    a: Math.atan2(q.y - p.y, q.x - p.x),
+  };
 }
 
 export function grow(shape) {
@@ -194,10 +269,24 @@ export function grow(shape) {
 
   // Main channel: one step per stretch of the session, from the broken top end downward.
   const rt = R("trunk");
-  const steps = clamp(Math.round(3 + 1.05 * Math.sqrt(tools.length + 2 * list.filter((e) => e.kind === "turn").length)), 3, 26);
+  const steps = clamp(
+    Math.round(
+      3 +
+        1.05 *
+          Math.sqrt(
+            tools.length + 2 * list.filter((e) => e.kind === "turn").length,
+          ),
+    ),
+    3,
+    26,
+  );
   const heading = Math.PI / 2 + (rt() - 0.5) * 0.24;
-  const editAt = list.map((e, i) => (e.kind === "edit" ? uAt(i) : -1)).filter((u) => u >= 0);
-  const turnAt = list.map((e, i) => (e.kind === "turn" && i > 0 ? uAt(i) : -1)).filter((u) => u >= 0);
+  const editAt = list
+    .map((e, i) => (e.kind === "edit" ? uAt(i) : -1))
+    .filter((u) => u >= 0);
+  const turnAt = list
+    .map((e, i) => (e.kind === "turn" && i > 0 ? uAt(i) : -1))
+    .filter((u) => u >= 0);
   const trunk = [];
   let a = heading,
     x = 0,
@@ -206,7 +295,12 @@ export function grow(shape) {
     const u = i / steps;
     const near = editAt.filter((e) => Math.abs(e - u) < 0.75 / steps).length;
     const joint = turnAt.some((e) => Math.abs(e - u) < 0.5 / steps) ? 1.16 : 1;
-    const r = 0.56 * (1 - 0.45 * u) * (0.74 + 0.52 * rt()) * (1 + 0.3 * Math.min(1, near / 3)) * joint;
+    const r =
+      0.56 *
+      (1 - 0.45 * u) *
+      (0.74 + 0.52 * rt()) *
+      (1 + 0.3 * Math.min(1, near / 3)) *
+      joint;
     trunk.push({ x, y, r: Math.max(0.12, r) });
     // Lightning does not curve, it zigzags: straight runs, sudden turns, held course.
     a += (rt() - 0.5) * 1.05 + (heading - a) * 0.5;
@@ -214,7 +308,13 @@ export function grow(shape) {
     x += Math.cos(a) * len;
     y += Math.sin(a) * len;
   }
-  lines.push({ points: trunk, role: "trunk", main: true, flatStart: true, heat: 1 });
+  lines.push({
+    points: trunk,
+    role: "trunk",
+    main: true,
+    flatStart: true,
+    heat: 1,
+  });
 
   // One branch per place: a top-level folder, a command, or a website.
   const groups = new Map();
@@ -225,9 +325,17 @@ export function grow(shape) {
     g.list.push(e);
     g.at.push(i);
   });
-  const ranked = [...groups.values()].sort((p, q) => q.list.length - p.list.length);
+  const ranked = [...groups.values()].sort(
+    (p, q) => q.list.length - p.list.length,
+  );
   const kept = new Set(ranked.slice(0, 18));
-  const heaviest = ranked.slice().sort((p, q) => q.list.filter((e) => e.kind === "edit").length - p.list.filter((e) => e.kind === "edit").length)[0];
+  const heaviest = ranked
+    .slice()
+    .sort(
+      (p, q) =>
+        q.list.filter((e) => e.kind === "edit").length -
+        p.list.filter((e) => e.kind === "edit").length,
+    )[0];
   let alternate = rt() < 0.5 ? -1 : 1;
   for (const g of [...groups.values()].sort((p, q) => p.first - q.first)) {
     const rb = R("branch:" + g.key);
@@ -241,14 +349,26 @@ export function grow(shape) {
       const side = rb() < 0.5 ? -1 : 1,
         b = base.a + side * (0.7 + rb() * 0.5),
         l = 0.45 + rb() * 0.3;
-      lines.push({ role: "spur", heat: 0.2, points: [{ x: base.x, y: base.y, r: base.r * 0.32 }, { x: base.x + Math.cos(b) * l, y: base.y + Math.sin(b) * l, r: base.r * 0.2 }] });
+      lines.push({
+        role: "spur",
+        heat: 0.2,
+        points: [
+          { x: base.x, y: base.y, r: base.r * 0.32 },
+          {
+            x: base.x + Math.cos(b) * l,
+            y: base.y + Math.sin(b) * l,
+            r: base.r * 0.2,
+          },
+        ],
+      });
       continue;
     }
     const side = (alternate = -alternate);
     let b = base.a + side * (web ? 1.2 + rb() * 0.3 : 0.72 + rb() * 0.5);
     const course = web ? b : (b + heading) / 2 + side * 0.27;
     const count = clamp(Math.round(1 + 1.45 * Math.sqrt(n)), 1, 22);
-    const r0 = base.r * clamp(0.42 + 0.1 * Math.sqrt(edits + 0.3 * n), 0.38, 0.92);
+    const r0 =
+      base.r * clamp(0.42 + 0.1 * Math.sqrt(edits + 0.3 * n), 0.38, 0.92);
     const points = [{ x: base.x, y: base.y, r: r0 }];
     let px = base.x,
       py = base.y;
@@ -258,13 +378,37 @@ export function grow(shape) {
       const len = (shell ? 0.79 : 1.06) * (0.7 + rb() * 0.6);
       px += Math.cos(b) * len;
       py += Math.sin(b) * len;
-      points.push({ x: px, y: py, r: Math.max(0.07, r0 * (1 - 0.68 * v) * (0.72 + 0.56 * rb())) });
+      points.push({
+        x: px,
+        y: py,
+        r: Math.max(0.07, r0 * (1 - 0.68 * v) * (0.72 + 0.56 * rb())),
+      });
     }
     const main = g === heaviest && edits > 0;
-    lines.push({ points, key: g.key, role: "branch", main, exit: false, heat: main ? 0.72 : 0.3 + 0.25 * Math.min(1, edits / 6) });
+    lines.push({
+      points,
+      key: g.key,
+      role: "branch",
+      main,
+      exit: false,
+      heat: main ? 0.72 : 0.3 + 0.25 * Math.min(1, edits / 6),
+    });
     if (web) {
       const end = points.at(-1);
-      lines.push({ key: g.key, role: "branch", exit: true, heat: 0.2, points: [end, { x: end.x + Math.cos(b) * 60, y: end.y + Math.sin(b) * 60, r: end.r * 0.8 }] });
+      lines.push({
+        key: g.key,
+        role: "branch",
+        exit: true,
+        heat: 0.2,
+        points: [
+          end,
+          {
+            x: end.x + Math.cos(b) * 60,
+            y: end.y + Math.sin(b) * 60,
+            r: end.r * 0.8,
+          },
+        ],
+      });
     }
 
     // Twigs: the files and subfolders inside that place. The busiest one is the branch itself.
@@ -277,7 +421,9 @@ export function grow(shape) {
       s.at.push(k);
       if (e.kind === "edit") s.edits++;
     });
-    const twigs = [...subs.entries()].sort((p, q) => q[1].n - p[1].n).slice(1, 15);
+    const twigs = [...subs.entries()]
+      .sort((p, q) => q[1].n - p[1].n)
+      .slice(1, 15);
     for (const [name, s] of twigs) {
       const rw = R("twig:" + g.key + "/" + name);
       const at = along(points, (s.at[s.at.length >> 1] + 0.5) / n);
@@ -293,9 +439,18 @@ export function grow(shape) {
         const len = 0.55 * (0.7 + rw() * 0.6);
         tx += Math.cos(c) * len;
         ty += Math.sin(c) * len;
-        tw.push({ x: tx, y: ty, r: Math.max(0.07, t0 * (1 - 0.6 * (j / k)) * (0.75 + 0.5 * rw())) });
+        tw.push({
+          x: tx,
+          y: ty,
+          r: Math.max(0.07, t0 * (1 - 0.6 * (j / k)) * (0.75 + 0.5 * rw())),
+        });
       }
-      lines.push({ points: tw, key: g.key, role: "twig", heat: 0.12 + 0.2 * Math.min(1, s.edits / 3) });
+      lines.push({
+        points: tw,
+        key: g.key,
+        role: "twig",
+        heat: 0.12 + 0.2 * Math.min(1, s.edits / 3),
+      });
     }
 
     // Failures: a short spur that stops in a dark bead.
@@ -308,8 +463,17 @@ export function grow(shape) {
         const at = along(points, (k + 0.5) / n);
         const c = at.a + (rf() < 0.5 ? -1 : 1) * (0.75 + rf() * 0.45);
         const l = 0.3 + rf() * 0.2;
-        const end = { x: at.x + Math.cos(c) * l, y: at.y + Math.sin(c) * l, r: at.r * 0.4 };
-        lines.push({ key: g.key, role: "spur", heat: 0.2, points: [{ x: at.x, y: at.y, r: at.r * 0.5 }, end] });
+        const end = {
+          x: at.x + Math.cos(c) * l,
+          y: at.y + Math.sin(c) * l,
+          r: at.r * 0.4,
+        };
+        lines.push({
+          key: g.key,
+          role: "spur",
+          heat: 0.2,
+          points: [{ x: at.x, y: at.y, r: at.r * 0.5 }, end],
+        });
         beads.push({ x: end.x, y: end.y, r: Math.max(0.07, at.r * 0.62) });
       });
   }
@@ -324,9 +488,18 @@ export function grow(shape) {
       const at = along(trunk, uAt(i));
       const c = at.a + (ro() < 0.5 ? -1 : 1) * (0.9 + ro() * 0.5);
       const l = 0.32 + ro() * 0.2;
-      const end = { x: at.x + Math.cos(c) * l, y: at.y + Math.sin(c) * l, r: at.r * 0.26 };
-      lines.push({ role: "spur", heat: 0.25, points: [{ x: at.x, y: at.y, r: at.r * 0.34 }, end] });
-      if (e.failed) beads.push({ x: end.x, y: end.y, r: Math.max(0.07, at.r * 0.4) });
+      const end = {
+        x: at.x + Math.cos(c) * l,
+        y: at.y + Math.sin(c) * l,
+        r: at.r * 0.26,
+      };
+      lines.push({
+        role: "spur",
+        heat: 0.25,
+        points: [{ x: at.x, y: at.y, r: at.r * 0.34 }, end],
+      });
+      if (e.failed)
+        beads.push({ x: end.x, y: end.y, r: Math.max(0.07, at.r * 0.4) });
     });
 
   // Blisters: drops of clear glass that boiled out where the heat was greatest.
@@ -338,18 +511,40 @@ export function grow(shape) {
     const on = hot[k % hot.length].points;
     const at = along(on, 0.08 + rc() * 0.8);
     const across = (rc() - 0.5) * 1.3;
-    blisters.push({ x: at.x - Math.sin(at.a) * across * at.r, y: at.y + Math.cos(at.a) * across * at.r, r: at.r * (0.12 + rc() * 0.2) });
+    blisters.push({
+      x: at.x - Math.sin(at.a) * across * at.r,
+      y: at.y + Math.cos(at.a) * across * at.r,
+      r: at.r * (0.12 + rc() * 0.2),
+    });
   }
   // Laid on a diagonal, like a strike, never hanging like a root.
-  return { id, lines, beads, blisters, rotation: (rt() < 0.5 ? -1 : 1) * (0.5 + rt() * 0.25) };
+  return {
+    id,
+    lines,
+    beads,
+    blisters,
+    rotation: (rt() < 0.5 ? -1 : 1) * (0.5 + rt() * 0.25),
+  };
 }
 
 // Fit a grown specimen into a frame, in pixels. Small sessions stay small.
-export function place(specimen, width, height, { margin = 0.09, maxRadius = 0.07 } = {}) {
+export function place(
+  specimen,
+  width,
+  height,
+  { margin = 0.09, maxRadius = 0.07 } = {},
+) {
   const cos = Math.cos(specimen.rotation),
     sin = Math.sin(specimen.rotation);
-  const turn = (p) => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos, r: p.r });
-  const lines = specimen.lines.map((l) => ({ ...l, points: l.points.map(turn) }));
+  const turn = (p) => ({
+    x: p.x * cos - p.y * sin,
+    y: p.x * sin + p.y * cos,
+    r: p.r,
+  });
+  const lines = specimen.lines.map((l) => ({
+    ...l,
+    points: l.points.map(turn),
+  }));
   const beads = specimen.beads.map(turn);
   let x0 = Infinity,
     y0 = Infinity,
@@ -367,7 +562,11 @@ export function place(specimen, width, height, { margin = 0.09, maxRadius = 0.07
     }
   }
   const m = margin * Math.min(width, height);
-  const s = Math.min((width - 2 * m) / (x1 - x0), (height - 2 * m) / (y1 - y0), (maxRadius * Math.min(width, height)) / top);
+  const s = Math.min(
+    (width - 2 * m) / (x1 - x0),
+    (height - 2 * m) / (y1 - y0),
+    (maxRadius * Math.min(width, height)) / top,
+  );
   const ox = (width - (x1 - x0) * s) / 2 - x0 * s,
     oy = (height - (y1 - y0) * s) / 2 - y0 * s;
   const map = (p) => ({ x: p.x * s + ox, y: p.y * s + oy, r: p.r * s });
@@ -380,7 +579,22 @@ export function place(specimen, width, height, { margin = 0.09, maxRadius = 0.07
         q = pts[i];
       const len = Math.hypot(q.x - p.x, q.y - p.y);
       const heat = (l.heat ?? 0.2) * (1 - 0.45 * (i / pts.length));
-      segs.push({ ax: p.x, ay: p.y, bx: q.x, by: q.y, ra: p.r, rb: q.r, ua: run, ub: run + len, role: l.role, key: l.key, main: !!l.main, exit: !!l.exit, heat, flatStart: l.flatStart && i === 1 });
+      segs.push({
+        ax: p.x,
+        ay: p.y,
+        bx: q.x,
+        by: q.y,
+        ra: p.r,
+        rb: q.r,
+        ua: run,
+        ub: run + len,
+        role: l.role,
+        key: l.key,
+        main: !!l.main,
+        exit: !!l.exit,
+        heat,
+        flatStart: l.flatStart && i === 1,
+      });
       run += len;
     }
   }
@@ -403,7 +617,15 @@ export function place(specimen, width, height, { margin = 0.09, maxRadius = 0.07
 // A tiny silhouette for lists: SVG path data grouped by stroke width, and where the
 // main channel ends (the tip that glows while a session is running).
 export function silhouette(specimen, w = 18, h = 18) {
-  const placed = place({ ...specimen, lines: specimen.lines.filter((l) => !l.exit && l.role !== "twig") }, w, h, { margin: 0.06, maxRadius: 0.11 });
+  const placed = place(
+    {
+      ...specimen,
+      lines: specimen.lines.filter((l) => !l.exit && l.role !== "twig"),
+    },
+    w,
+    h,
+    { margin: 0.06, maxRadius: 0.11 },
+  );
   const bands = new Map();
   for (const s of placed.segs) {
     const width = Math.max(0.6, Math.round((s.ra + s.rb) * 2) / 2);
@@ -411,5 +633,8 @@ export function silhouette(specimen, w = 18, h = 18) {
     bands.set(width, (bands.get(width) || "") + d);
   }
   const end = placed.segs.filter((s) => s.role === "trunk").at(-1);
-  return { paths: [...bands].map(([width, d]) => ({ width, d })), tip: end && { x: end.bx, y: end.by } };
+  return {
+    paths: [...bands].map(([width, d]) => ({ width, d })),
+    tip: end && { x: end.bx, y: end.by },
+  };
 }

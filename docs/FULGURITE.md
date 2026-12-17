@@ -13,16 +13,16 @@ one lamp. It never says so.
 
 ## How work maps to glass
 
-| The session | The specimen |
-| --- | --- |
-| Time | The main channel, from the broken top end (where it entered) down to its tip |
-| A place the agent worked: a top-level folder, a command, a website | A branch, rooted at the middle of that place's activity |
-| Files and subfolders inside that place | Twigs on the branch |
-| Edits | Thickness, and dark vitrified glass where the most energy went |
-| A failed tool call | A short spur ending in a dark bead |
-| A web request | A branch that leaves the frame |
-| Each of your messages | A joint in the main channel |
-| Anything else (agents, checks) | A nub on the main channel |
+| The session                                                        | The specimen                                                                 |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Time                                                               | The main channel, from the broken top end (where it entered) down to its tip |
+| A place the agent worked: a top-level folder, a command, a website | A branch, rooted at the middle of that place's activity                      |
+| Files and subfolders inside that place                             | Twigs on the branch                                                          |
+| Edits                                                              | Thickness, and dark vitrified glass where the most energy went               |
+| A failed tool call                                                 | A short spur ending in a dark bead                                           |
+| A web request                                                      | A branch that leaves the frame                                               |
+| Each of your messages                                              | A joint in the main channel                                                  |
+| Anything else (agents, checks)                                     | A nub on the main channel                                                    |
 
 The fine jaggedness comes from a seed on the session id, so a finished session's specimen never
 changes.

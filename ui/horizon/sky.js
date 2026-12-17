@@ -50,7 +50,9 @@ vec3 gradeScrim(vec3 col, vec3 zenith, vec3 base, float dl, float sc) {
 `;
 
 // Tide: Golden Hour Pacific (dark) <-> Morning Haze (light)
-export const tide = common + `
+export const tide =
+  common +
+  `
 vec3 sunDir() {
   return normalize(mix(vec3(.50,.068,-.863), vec3(.44,.235,-.866), daylight));
 }
@@ -218,7 +220,9 @@ void main() {
 }`;
 
 // Summit sky: Moonlit Aurora Hamlet (dark) <-> Blue-Hour Alpine Dawn (light)
-export const alpine = common + `
+export const alpine =
+  common +
+  `
 uniform float mirror;
 uniform vec2 chimney;
 void main() {

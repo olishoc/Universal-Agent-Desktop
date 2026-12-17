@@ -10,7 +10,12 @@ import { buildJobPlan, runCampaign } from "../lab/runner.mjs";
 
 test("buildJobPlan counterbalances AB/BA order across pairs", () => {
   const tasks = selectTasks({ split: "dev", ids: ["code-repair-dev"] });
-  const plan = buildJobPlan({ models: ["mock/m1"], tasks, configs: ["baseline", "economy"], pairs: 3 });
+  const plan = buildJobPlan({
+    models: ["mock/m1"],
+    tasks,
+    configs: ["baseline", "economy"],
+    pairs: 3,
+  });
   assert.equal(plan.length, 6);
   assert.deepEqual(
     plan.map((j) => [j.pairIndex, j.pairOrder, j.config]),
@@ -46,7 +51,14 @@ function createMockEngineFactory({ onRun, hibernateCalls }) {
             role: "assistant",
             body: outcome.body ?? "Done.",
             error: outcome.error,
-            meter: outcome.meter ?? { input: params.lean ? 1200 : 2400, output: 150, cacheRead: 800, cacheWrite: 0, calls: 2, warm: prev.turn > 0 },
+            meter: outcome.meter ?? {
+              input: params.lean ? 1200 : 2400,
+              output: 150,
+              cacheRead: 800,
+              cacheWrite: 0,
+              calls: 2,
+              warm: prev.turn > 0,
+            },
           };
           const rows = [...prev.rows, userRow, ...extra, replyRow];
           sessions.set(sid, { rows, turn: prev.turn + 1 });
@@ -81,10 +93,14 @@ test("Quality Lab runner: paired AB/BA run, hibernate, artifacts, report & .uad-
       engineFactory: createMockEngineFactory({
         hibernateCalls,
         async onRun(params, turnIdx) {
-          if (turnIdx === 0) cachedReplies = await task.referenceSolution(params.cwd, {});
+          if (turnIdx === 0)
+            cachedReplies = await task.referenceSolution(params.cwd, {});
           return {
             body: cachedReplies[turnIdx] || "Done.",
-            extraRows: turnIdx === 0 && !params.lean ? [{ role: "toolResult", failed: true, body: "retry" }] : [],
+            extraRows:
+              turnIdx === 0 && !params.lean
+                ? [{ role: "toolResult", failed: true, body: "retry" }]
+                : [],
             meter: {
               input: params.lean ? 1000 : 2500,
               output: params.lean ? 120 : 240,
@@ -101,8 +117,15 @@ test("Quality Lab runner: paired AB/BA run, hibernate, artifacts, report & .uad-
 
     assert.equal(res.state.status, "completed");
     assert.equal(res.state.completedCount, 6);
-    assert.ok(hibernateCalls.length >= 7, "hibernate invoked between jobs and at shutdown");
-    assert.equal(hibernateCalls.at(-1).unloadLocal, true, "final hibernate unloads local model");
+    assert.ok(
+      hibernateCalls.length >= 7,
+      "hibernate invoked between jobs and at shutdown",
+    );
+    assert.equal(
+      hibernateCalls.at(-1).unloadLocal,
+      true,
+      "final hibernate unloads local model",
+    );
 
     // Verify ready file written atomically
     const readyPath = join(root, readyName);
@@ -114,8 +137,18 @@ test("Quality Lab runner: paired AB/BA run, hibernate, artifacts, report & .uad-
     // Verify JSONL & report metrics
     const records = loadRecords(res.resultsPath);
     assert.equal(records.length, 6);
-    assert.ok(records.every((r) => r.pass && r.score === 100 && r.evaluatorError === null && r.modelError === null));
-    assert.ok(records.every((r) => r.artifacts.some((a) => a.endsWith("metrics.mjs"))));
+    assert.ok(
+      records.every(
+        (r) =>
+          r.pass &&
+          r.score === 100 &&
+          r.evaluatorError === null &&
+          r.modelError === null,
+      ),
+    );
+    assert.ok(
+      records.every((r) => r.artifacts.some((a) => a.endsWith("metrics.mjs"))),
+    );
 
     const summary = summarizeRun(records);
     assert.equal(summary.comparisons.length, 1);
@@ -123,7 +156,10 @@ test("Quality Lab runner: paired AB/BA run, hibernate, artifacts, report & .uad-
     assert.equal(cmp.pairs, 3);
     assert.equal(cmp.counterbalanced, true);
     assert.equal(cmp.verdict, "accepted_efficiency_gain");
-    assert.ok(cmp.freshDeltaPct < -50, `expected strong fresh token reduction, got ${cmp.freshDeltaPct}`);
+    assert.ok(
+      cmp.freshDeltaPct < -50,
+      `expected strong fresh token reduction, got ${cmp.freshDeltaPct}`,
+    );
 
     const md = formatReport(summary);
     assert.match(md, /Quality Lab Report/);
@@ -160,7 +196,8 @@ test("Quality Lab runner: STOP_AFTER_CURRENT, crash-safe resume & replay-failed"
         async onRun(params, turnIdx) {
           runCalls++;
           // Deliberately fail job 1 so we can also test --replay-failed later
-          if (turnIdx === 0) return { body: "", error: "Transient empty reply" };
+          if (turnIdx === 0)
+            return { body: "", error: "Transient empty reply" };
           return { body: "ok" };
         },
       }),
@@ -186,13 +223,18 @@ test("Quality Lab runner: STOP_AFTER_CURRENT, crash-safe resume & replay-failed"
         hibernateCalls: [],
         async onRun(params, turnIdx) {
           runCalls++;
-          if (turnIdx === 0) replies2 = await task.referenceSolution(params.cwd, {});
+          if (turnIdx === 0)
+            replies2 = await task.referenceSolution(params.cwd, {});
           return { body: replies2[turnIdx] };
         },
       }),
     });
     assert.equal(r2.state.status, "completed");
-    assert.equal(loadRecords(r2.resultsPath).length, 2, "resumed run appended only the 1 remaining job");
+    assert.equal(
+      loadRecords(r2.resultsPath).length,
+      2,
+      "resumed run appended only the 1 remaining job",
+    );
     assert.equal(runCalls, 4, "1 failed turn + 3 turns of resumed job 2");
 
     // Now replayFailed: should re-run ONLY the failed job 1 (attempt=2) and keep passing job 2
@@ -212,7 +254,8 @@ test("Quality Lab runner: STOP_AFTER_CURRENT, crash-safe resume & replay-failed"
         hibernateCalls: [],
         async onRun(params, turnIdx) {
           runCalls++;
-          if (turnIdx === 0) replies3 = await task.referenceSolution(params.cwd, {});
+          if (turnIdx === 0)
+            replies3 = await task.referenceSolution(params.cwd, {});
           return { body: replies3[turnIdx] };
         },
       }),
@@ -252,10 +295,17 @@ test("Quality Lab runner: aborts model immediately on quota/auth error and still
         },
       }),
     });
-    assert.equal(invocations, 1, "circuit breaker stops after first quota/auth failure instead of burning 6 jobs");
+    assert.equal(
+      invocations,
+      1,
+      "circuit breaker stops after first quota/auth failure instead of burning 6 jobs",
+    );
     assert.equal(res.state.status, "aborted");
     assert.match(res.state.abortedModels["mock/limited"], /Quota\/auth/);
-    assert.ok(existsSync(join(root, readyName)), "ready signal written even on abort");
+    assert.ok(
+      existsSync(join(root, readyName)),
+      "ready signal written even on abort",
+    );
     const ready = JSON.parse(await readFile(join(root, readyName), "utf8"));
     assert.equal(ready.status, "aborted");
   } finally {
@@ -265,15 +315,55 @@ test("Quality Lab runner: aborts model immediately on quota/auth error and still
 
 test("Quality Lab reporter never declares a winner from n < 3 and catches quality regressions", () => {
   const singlePair = summarizeRun([
-    { model: "m", taskId: "t", config: "baseline", pairIndex: 0, pairOrder: "AB", pass: true, score: 100, tokens: { fresh: 5000 }, durationMs: 2000 },
-    { model: "m", taskId: "t", config: "economy", pairIndex: 0, pairOrder: "AB", pass: true, score: 100, tokens: { fresh: 1000 }, durationMs: 1000 },
+    {
+      model: "m",
+      taskId: "t",
+      config: "baseline",
+      pairIndex: 0,
+      pairOrder: "AB",
+      pass: true,
+      score: 100,
+      tokens: { fresh: 5000 },
+      durationMs: 2000,
+    },
+    {
+      model: "m",
+      taskId: "t",
+      config: "economy",
+      pairIndex: 0,
+      pairOrder: "AB",
+      pass: true,
+      score: 100,
+      tokens: { fresh: 1000 },
+      durationMs: 1000,
+    },
   ]);
   assert.equal(singlePair.comparisons[0].verdict, "insufficient_samples");
 
   const regressed = summarizeRun([
     ...[0, 1, 2].flatMap((p) => [
-      { model: "m", taskId: "t", config: "baseline", pairIndex: p, pairOrder: p % 2 ? "BA" : "AB", pass: true, score: 100, tokens: { fresh: 4000 }, durationMs: 2000 },
-      { model: "m", taskId: "t", config: "economy", pairIndex: p, pairOrder: p % 2 ? "BA" : "AB", pass: p < 2, score: p < 2 ? 100 : 0, tokens: { fresh: 1000 }, durationMs: 1000 },
+      {
+        model: "m",
+        taskId: "t",
+        config: "baseline",
+        pairIndex: p,
+        pairOrder: p % 2 ? "BA" : "AB",
+        pass: true,
+        score: 100,
+        tokens: { fresh: 4000 },
+        durationMs: 2000,
+      },
+      {
+        model: "m",
+        taskId: "t",
+        config: "economy",
+        pairIndex: p,
+        pairOrder: p % 2 ? "BA" : "AB",
+        pass: p < 2,
+        score: p < 2 ? 100 : 0,
+        tokens: { fresh: 1000 },
+        durationMs: 1000,
+      },
     ]),
   ]);
   assert.equal(regressed.comparisons[0].verdict, "rejected_quality_regression");
@@ -281,13 +371,23 @@ test("Quality Lab reporter never declares a winner from n < 3 and catches qualit
 
 test("Quality Lab runner enables local web_browse fairly on browser-research and records per-turn turnStats", async () => {
   const brTasks = selectTasks({ split: "dev", ids: ["browser-research-dev"] });
-  const plan = buildJobPlan({ models: ["mock/m1"], tasks: brTasks, configs: ["baseline", "economy"], pairs: 1 });
+  const plan = buildJobPlan({
+    models: ["mock/m1"],
+    tasks: brTasks,
+    configs: ["baseline", "economy"],
+    pairs: 1,
+  });
   assert.equal(plan.length, 2);
   assert.equal(plan[0].settings.web, true);
   assert.equal(plan[1].settings.web, true);
 
   const crTasks = selectTasks({ split: "dev", ids: ["code-repair-dev"] });
-  const crPlan = buildJobPlan({ models: ["mock/m1"], tasks: crTasks, configs: ["baseline", "economy"], pairs: 1 });
+  const crPlan = buildJobPlan({
+    models: ["mock/m1"],
+    tasks: crTasks,
+    configs: ["baseline", "economy"],
+    pairs: 1,
+  });
   assert.equal(crPlan[0].settings.web, false);
   assert.equal(crPlan[1].settings.web, false);
 
@@ -309,8 +409,13 @@ test("Quality Lab runner enables local web_browse fairly on browser-research and
         async call(method, params) {
           if (method === "init") return {};
           if (method === "run") {
-            const turnIdx = replies ? (params.id ? Number(params.id.split(":")[1]) : 0) : 0;
-            if (!replies) replies = await task.referenceSolution(params.cwd, {});
+            const turnIdx = replies
+              ? params.id
+                ? Number(params.id.split(":")[1])
+                : 0
+              : 0;
+            if (!replies)
+              replies = await task.referenceSolution(params.cwd, {});
             return {
               id: `sess:${turnIdx + 1}`,
               rows: [
@@ -319,7 +424,14 @@ test("Quality Lab runner enables local web_browse fairly on browser-research and
                   role: "assistant",
                   body: replies[turnIdx],
                   calls: [{ id: "c1", name: turnIdx === 0 ? "read" : "write" }],
-                  meter: { input: 500, cacheRead: 2000, cacheWrite: 0, output: 100, calls: 2, warm: turnIdx > 0 },
+                  meter: {
+                    input: 500,
+                    cacheRead: 2000,
+                    cacheWrite: 0,
+                    output: 100,
+                    calls: 2,
+                    warm: turnIdx > 0,
+                  },
                 },
               ],
             };

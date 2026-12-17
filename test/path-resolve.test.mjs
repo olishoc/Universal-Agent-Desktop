@@ -13,8 +13,14 @@ test("findRelativeFile resolves bare filenames and subpaths inside nested projec
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "pi-desktop", "desktop"), { recursive: true });
   await mkdir(join(root, "node_modules", "pkg"), { recursive: true });
-  await writeFile(join(root, "pi-desktop", "desktop", "review.mjs"), "// real\n");
-  await writeFile(join(root, "node_modules", "pkg", "review.mjs"), "// ignored\n");
+  await writeFile(
+    join(root, "pi-desktop", "desktop", "review.mjs"),
+    "// real\n",
+  );
+  await writeFile(
+    join(root, "node_modules", "pkg", "review.mjs"),
+    "// ignored\n",
+  );
 
   const hit1 = await findRelativeFile(root, "review.mjs");
   assert.equal(hit1, join(root, "pi-desktop", "desktop", "review.mjs"));

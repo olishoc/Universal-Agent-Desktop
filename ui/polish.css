@@ -36,32 +36,86 @@
 }
 
 /* Accent color presets */
-:root[data-accent="cobalt"] { --accent-pop: #2563eb; --ember: #2563eb; }
-:root[data-theme="dark"][data-accent="cobalt"] { --accent-pop: #5b9bff; --ember: #5b9bff; }
+:root[data-accent="cobalt"] {
+  --accent-pop: #2563eb;
+  --ember: #2563eb;
+}
+:root[data-theme="dark"][data-accent="cobalt"] {
+  --accent-pop: #5b9bff;
+  --ember: #5b9bff;
+}
 
-:root[data-accent="emerald"] { --accent-pop: #059669; --ember: #059669; }
-:root[data-theme="dark"][data-accent="emerald"] { --accent-pop: #34d399; --ember: #34d399; }
+:root[data-accent="emerald"] {
+  --accent-pop: #059669;
+  --ember: #059669;
+}
+:root[data-theme="dark"][data-accent="emerald"] {
+  --accent-pop: #34d399;
+  --ember: #34d399;
+}
 
-:root[data-accent="violet"] { --accent-pop: #7c3aed; --ember: #7c3aed; }
-:root[data-theme="dark"][data-accent="violet"] { --accent-pop: #a78bfa; --ember: #a78bfa; }
+:root[data-accent="violet"] {
+  --accent-pop: #7c3aed;
+  --ember: #7c3aed;
+}
+:root[data-theme="dark"][data-accent="violet"] {
+  --accent-pop: #a78bfa;
+  --ember: #a78bfa;
+}
 
-:root[data-accent="rose"] { --accent-pop: #e11d48; --ember: #e11d48; }
-:root[data-theme="dark"][data-accent="rose"] { --accent-pop: #fb7185; --ember: #fb7185; }
+:root[data-accent="rose"] {
+  --accent-pop: #e11d48;
+  --ember: #e11d48;
+}
+:root[data-theme="dark"][data-accent="rose"] {
+  --accent-pop: #fb7185;
+  --ember: #fb7185;
+}
 
-:root[data-accent="gold"] { --accent-pop: #b45309; --ember: #b45309; }
-:root[data-theme="dark"][data-accent="gold"] { --accent-pop: #eab308; --ember: #eab308; }
+:root[data-accent="gold"] {
+  --accent-pop: #b45309;
+  --ember: #b45309;
+}
+:root[data-theme="dark"][data-accent="gold"] {
+  --accent-pop: #eab308;
+  --ember: #eab308;
+}
 
-:root[data-accent="mono"] { --accent-pop: var(--ink); --ember: var(--ink); }
+:root[data-accent="mono"] {
+  --accent-pop: var(--ink);
+  --ember: var(--ink);
+}
 
 /* Corner roundness presets */
-:root[data-radius="sharp"] { --rad-sm: 0px; --rad-md: 0px; --rad-lg: 0px; }
-:root[data-radius="subtle"] { --rad-sm: 3px; --rad-md: 6px; --rad-lg: 8px; }
-:root[data-radius="rounded"] { --rad-sm: 6px; --rad-md: 10px; --rad-lg: 14px; }
+:root[data-radius="sharp"] {
+  --rad-sm: 0px;
+  --rad-md: 0px;
+  --rad-lg: 0px;
+}
+:root[data-radius="subtle"] {
+  --rad-sm: 3px;
+  --rad-md: 6px;
+  --rad-lg: 8px;
+}
+:root[data-radius="rounded"] {
+  --rad-sm: 6px;
+  --rad-md: 10px;
+  --rad-lg: 14px;
+}
 
 /* Reading density presets */
-:root[data-density="compact"] { --chat-lh: 1.5; --turn-gap: 18px; }
-:root[data-density="balanced"] { --chat-lh: 1.66; --turn-gap: 28px; }
-:root[data-density="relaxed"] { --chat-lh: 1.82; --turn-gap: 38px; }
+:root[data-density="compact"] {
+  --chat-lh: 1.5;
+  --turn-gap: 18px;
+}
+:root[data-density="balanced"] {
+  --chat-lh: 1.66;
+  --turn-gap: 28px;
+}
+:root[data-density="relaxed"] {
+  --chat-lh: 1.82;
+  --turn-gap: 38px;
+}
 
 /* Background blur for WebGL2 horizon */
 .horizon canvas {
@@ -113,7 +167,9 @@
   font: 400 var(--chat-size) / var(--chat-lh) var(--serif) !important;
   color: var(--ink) !important;
   box-shadow: none !important;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
 }
 :root .app .thread .bubble::before {
   content: ">";
@@ -126,7 +182,11 @@
   pointer-events: none;
 }
 :root .app .thread .bubble:hover {
-  background: color-mix(in srgb, var(--sheet) 78%, var(--wash-strong)) !important;
+  background: color-mix(
+    in srgb,
+    var(--sheet) 78%,
+    var(--wash-strong)
+  ) !important;
 }
 
 /* Message style: Cards */
@@ -147,7 +207,10 @@
   background: color-mix(in srgb, var(--sheet) 74%, transparent) !important;
   box-shadow: none !important;
 }
-:root[data-msg-style="cards"] .app .thread article.assistant:has(> .tool):not(:has(.markdown)):not(:has(.warning)) {
+:root[data-msg-style="cards"]
+  .app
+  .thread
+  article.assistant:has(> .tool):not(:has(.markdown)):not(:has(.warning)) {
   padding: 0 !important;
   border: 0 !important;
   background: none !important;
@@ -191,19 +254,39 @@
   background: var(--accent-pop);
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent-pop) 45%, transparent);
 }
-:root[data-color-accents="on"] .app .thread article[data-vendor="claude"] .byline .spark {
+:root[data-color-accents="on"]
+  .app
+  .thread
+  article[data-vendor="claude"]
+  .byline
+  .spark {
   background: #e07a52;
   box-shadow: 0 0 8px rgba(224, 122, 82, 0.45);
 }
-:root[data-color-accents="on"] .app .thread article[data-vendor="gemini"] .byline .spark {
+:root[data-color-accents="on"]
+  .app
+  .thread
+  article[data-vendor="gemini"]
+  .byline
+  .spark {
   background: #60a5fa;
   box-shadow: 0 0 8px rgba(96, 165, 250, 0.45);
 }
-:root[data-color-accents="on"] .app .thread article[data-vendor="gpt"] .byline .spark {
+:root[data-color-accents="on"]
+  .app
+  .thread
+  article[data-vendor="gpt"]
+  .byline
+  .spark {
   background: #34d399;
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
 }
-:root[data-color-accents="on"] .app .thread article[data-vendor="local"] .byline .spark {
+:root[data-color-accents="on"]
+  .app
+  .thread
+  article[data-vendor="local"]
+  .byline
+  .spark {
   background: #a78bfa;
   box-shadow: 0 0 8px rgba(167, 139, 250, 0.45);
 }
@@ -277,7 +360,10 @@
   border-radius: var(--rad-md) !important;
   background: color-mix(in srgb, var(--sheet) 76%, transparent) !important;
   overflow: hidden;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
 }
 :root .app .thread :is(details.turnTools, details.tool):hover {
   border-color: var(--rule-strong) !important;
@@ -301,7 +387,11 @@
 }
 :root .app .thread details.tool.running {
   border-color: var(--accent-border) !important;
-  background: color-mix(in srgb, var(--sheet) 86%, var(--accent-pop) 5%) !important;
+  background: color-mix(
+    in srgb,
+    var(--sheet) 86%,
+    var(--accent-pop) 5%
+  ) !important;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-pop) 14%, transparent);
 }
 :root .app .thread details.tool[data-kind="error"],
@@ -317,13 +407,25 @@
   border-radius: 50% !important;
   background: var(--k-read);
 }
-details.tool[data-kind="edit"] .toolDot { background: var(--k-edit); }
-details.tool[data-kind="shell"] .toolDot { background: var(--k-shell); }
-details.tool[data-kind="web"] .toolDot { background: var(--k-web); }
-details.tool[data-kind="agent"] .toolDot { background: var(--k-agent); }
+details.tool[data-kind="edit"] .toolDot {
+  background: var(--k-edit);
+}
+details.tool[data-kind="shell"] .toolDot {
+  background: var(--k-shell);
+}
+details.tool[data-kind="web"] .toolDot {
+  background: var(--k-web);
+}
+details.tool[data-kind="agent"] .toolDot {
+  background: var(--k-agent);
+}
 details.tool[data-kind="error"] .toolDot,
-details.turnTools.hasError > summary .toolDot { background: var(--k-error); }
-details.turnTools:not(.hasError) > summary .toolDot { background: var(--accent-pop); }
+details.turnTools.hasError > summary .toolDot {
+  background: var(--k-error);
+}
+details.turnTools:not(.hasError) > summary .toolDot {
+  background: var(--accent-pop);
+}
 details.tool.running .toolDot {
   background: var(--accent-pop);
   animation: pulseDot 1.3s ease-in-out infinite;
@@ -381,7 +483,9 @@ details.tool.running .toolDot {
   height: 12px;
   color: var(--quiet) !important;
   transform: rotate(-90deg);
-  transition: transform 0.16s ease, color 0.15s ease;
+  transition:
+    transform 0.16s ease,
+    color 0.15s ease;
 }
 :root .app .thread details[open] > summary > .toolChevron {
   transform: rotate(0deg);
@@ -442,8 +546,12 @@ details.tool.running .toolDot {
 .turnToolsBody details.tool {
   margin: 5px 0;
 }
-.turnToolsBody details.tool:first-child { margin-top: 0; }
-.turnToolsBody details.tool:last-child { margin-bottom: 0; }
+.turnToolsBody details.tool:first-child {
+  margin-top: 0;
+}
+.turnToolsBody details.tool:last-child {
+  margin-bottom: 0;
+}
 
 /* Expanded Tool Drawer */
 :root .app .thread details.tool > .toolDrawer {
@@ -485,8 +593,14 @@ details.tool.running .toolDot {
   border: 1px solid var(--accent-border) !important;
   border-left: 3px solid var(--accent-pop) !important;
   border-radius: var(--rad-md) !important;
-  background: color-mix(in srgb, var(--sheet) 90%, var(--accent-pop) 4%) !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12), inset 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--sheet) 90%,
+    var(--accent-pop) 4%
+  ) !important;
+  box-shadow:
+    0 4px 18px rgba(0, 0, 0, 0.12),
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent);
   backdrop-filter: blur(12px);
   overflow: hidden;
 }
@@ -495,7 +609,12 @@ details.tool.running .toolDot {
   position: absolute;
   inset: 0 0 auto 0;
   height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--accent-pop), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent-pop),
+    transparent
+  );
   opacity: 0.55;
   animation: pulseSweep 2.4s ease-in-out infinite;
 }
@@ -585,7 +704,9 @@ details.tool.running .toolDot {
   color: var(--ink) !important;
   text-decoration: none !important;
   font: 500 11px var(--type) !important;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
 }
 :root .app .runPulse .steps > button:hover {
   background: var(--wash-strong) !important;
@@ -593,13 +714,26 @@ details.tool.running .toolDot {
 }
 
 @keyframes pulseDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.84); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.84);
+  }
 }
 @keyframes pulseSweep {
-  0% { transform: translateX(-60%); }
-  50% { transform: translateX(60%); }
-  100% { transform: translateX(-60%); }
+  0% {
+    transform: translateX(-60%);
+  }
+  50% {
+    transform: translateX(60%);
+  }
+  100% {
+    transform: translateX(-60%);
+  }
 }
 
 /* ── Composer: clean neutral frame without colored focus glow ─────────────────────── */
@@ -626,7 +760,9 @@ details.tool.running .toolDot {
   border-color: var(--ink) !important;
   background: var(--ink) !important;
   color: var(--ground) !important;
-  transition: opacity 0.14s ease, background 0.14s ease;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease;
 }
 :root .app .composer .send:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 86%, var(--ground)) !important;
@@ -685,7 +821,10 @@ details.tool.running .toolDot {
   color: var(--quiet);
   font: 400 11.5px var(--type);
   cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
 }
 .swatchBtn:hover {
   color: var(--ink);
@@ -712,7 +851,9 @@ details.tool.running .toolDot {
 :root .app .scenes.scenesGrid button {
   height: 66px;
   border-radius: var(--rad-sm) !important;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    border-color 0.14s ease;
 }
 :root .app .scenes.scenesGrid button:hover {
   transform: translateY(-1px);

@@ -1,5 +1,12 @@
-import { useRef, useEffect, useState, memo, isValidElement, Fragment } from "react";
-import { turns, elapsed } from './session-view.mjs';
+import {
+  useRef,
+  useEffect,
+  useState,
+  memo,
+  isValidElement,
+  Fragment,
+} from "react";
+import { turns, elapsed } from "./session-view.mjs";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import {
@@ -21,14 +28,29 @@ import {
   FolderOpen,
   Globe,
 } from "lucide-react";
-import './github-links.css';
+import "./github-links.css";
 export const api = window.desktop.call;
 export const baseName = (p) => p?.split(/[\\/]/).filter(Boolean).at(-1) || p;
 export const pretty = (m) =>
-  m?.id === "gpt-6.3-astra" ? "GPT-6.3 Astra" : m?.name || m?.id || "Connect model";
-export const agentNames = { claude: "Claude Code", agy: "Antigravity", gemini: "Gemini CLI", local: "Local parallel team" };
-const vendorLabel = { "claude-code": "Claude", antigravity: "Antigravity", anthropic: "Claude", google: "Gemini", openai: "GPT" };
-export const speaker = (provider) => vendorLabel[provider] || (String(provider || "").startsWith("desktop-") ? "Local" : "Agent");
+  m?.id === "gpt-6.3-astra"
+    ? "GPT-6.3 Astra"
+    : m?.name || m?.id || "Connect model";
+export const agentNames = {
+  claude: "Claude Code",
+  agy: "Antigravity",
+  gemini: "Gemini CLI",
+  local: "Local parallel team",
+};
+const vendorLabel = {
+  "claude-code": "Claude",
+  antigravity: "Antigravity",
+  anthropic: "Claude",
+  google: "Gemini",
+  openai: "GPT",
+};
+export const speaker = (provider) =>
+  vendorLabel[provider] ||
+  (String(provider || "").startsWith("desktop-") ? "Local" : "Agent");
 export const vendor = (provider = "") =>
   /^(claude-code|anthropic)$/.test(provider)
     ? "claude"
@@ -53,38 +75,53 @@ const toolKind = (name = "", failed) =>
             : "read";
 function GalleryImage({ item, zoomed, setZoomed, step }) {
   const drag = useRef(null);
-  const pan = useRef({ x:0, y:0 });
-  useEffect(() => { if (!zoomed) pan.current = { x:0, y:0 }; }, [zoomed]);
-  return <img src={item.src} alt={item.alt} draggable={false} className={zoomed?'zoomed':''}
-    style={{transform:zoomed?'scale(2)':'none'}}
-    onWheel={e=>{if(!e.ctrlKey && e.deltaY) setZoomed(e.deltaY<0)}}
-    onPointerDown={e=>{
-      if(!e.isPrimary || e.button!==0)return;
-      drag.current={x:e.clientX,y:e.clientY,origin:pan.current};
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }}
-    onPointerMove={e=>{
-      const d=drag.current;
-      if(!d || !zoomed || !e.isPrimary)return;
-      const img=e.currentTarget;
-      const clamp=(n,limit)=>Math.max(-limit,Math.min(limit,n));
-      const x=clamp(d.origin.x+e.clientX-d.x,img.offsetWidth/2);
-      const y=clamp(d.origin.y+e.clientY-d.y,img.offsetHeight/2);
-      pan.current={x,y};
-      img.style.transform=`translate(${x}px,${y}px) scale(2)`;
-    }}
-    onPointerCancel={()=>{drag.current=null}}
-    onPointerUp={e=>{
-      const d=drag.current;
-      if(!d || !e.isPrimary)return;
-      drag.current=null;
-      const dx=e.clientX-d.x, dy=e.clientY-d.y;
-      if(Math.hypot(dx,dy)<6)setZoomed(!zoomed);
-      else if(!zoomed && Math.abs(dx)>48 && Math.abs(dx)>Math.abs(dy))step(dx<0?1:-1);
-    }} />;
+  const pan = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    if (!zoomed) pan.current = { x: 0, y: 0 };
+  }, [zoomed]);
+  return (
+    <img
+      src={item.src}
+      alt={item.alt}
+      draggable={false}
+      className={zoomed ? "zoomed" : ""}
+      style={{ transform: zoomed ? "scale(2)" : "none" }}
+      onWheel={(e) => {
+        if (!e.ctrlKey && e.deltaY) setZoomed(e.deltaY < 0);
+      }}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        drag.current = { x: e.clientX, y: e.clientY, origin: pan.current };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !zoomed || !e.isPrimary) return;
+        const img = e.currentTarget;
+        const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
+        const x = clamp(d.origin.x + e.clientX - d.x, img.offsetWidth / 2);
+        const y = clamp(d.origin.y + e.clientY - d.y, img.offsetHeight / 2);
+        pan.current = { x, y };
+        img.style.transform = `translate(${x}px,${y}px) scale(2)`;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        if (!d || !e.isPrimary) return;
+        drag.current = null;
+        const dx = e.clientX - d.x,
+          dy = e.clientY - d.y;
+        if (Math.hypot(dx, dy) < 6) setZoomed(!zoomed);
+        else if (!zoomed && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy))
+          step(dx < 0 ? 1 : -1);
+      }}
+    />
+  );
 }
 
-export function Preview({ src, alt = '', localTarget = '', ...props }) {
+export function Preview({ src, alt = "", localTarget = "", ...props }) {
   const [gallery, setGallery] = useState(null);
   const [idx, setIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
@@ -93,7 +130,9 @@ export function Preview({ src, alt = '', localTarget = '', ...props }) {
 
   const openGallery = () => {
     const scope = imgRef.current?.closest?.(".thread") || document;
-    const nodes = [...scope.querySelectorAll("img[data-gallery-img]")].filter((el) => !el.closest(".missing"));
+    const nodes = [...scope.querySelectorAll("img[data-gallery-img]")].filter(
+      (el) => !el.closest(".missing"),
+    );
     const items = nodes.map((el) => ({
       src: el.getAttribute("src") || el.src,
       alt: el.getAttribute("alt") || "",
@@ -130,13 +169,16 @@ export function Preview({ src, alt = '', localTarget = '', ...props }) {
 
   useEffect(() => {
     if (!gallery) return;
-    dialog.current?.querySelector('.galThumb.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
-    if (gallery.length > 1) for (const delta of [-1,1]) {
-      const img = new Image();
-      img.src = gallery[(idx + delta + gallery.length) % gallery.length].src;
-      img.decode().catch(()=>{});
-    }
-  }, [gallery,idx]);
+    dialog.current
+      ?.querySelector(".galThumb.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (gallery.length > 1)
+      for (const delta of [-1, 1]) {
+        const img = new Image();
+        img.src = gallery[(idx + delta + gallery.length) % gallery.length].src;
+        img.decode().catch(() => {});
+      }
+  }, [gallery, idx]);
   const current = gallery?.[idx];
   const step = (delta) => {
     if (!gallery || gallery.length < 2) return;
@@ -177,33 +219,69 @@ export function Preview({ src, alt = '', localTarget = '', ...props }) {
             <span className="galleryCount">
               {idx + 1} / {gallery.length}
             </span>
-            <span className="galleryCap ellipsis">{current.alt || baseName(current.target) || "Image"}</span>
+            <span className="galleryCap ellipsis">
+              {current.alt || baseName(current.target) || "Image"}
+            </span>
             {current.target && (
-              <button type="button" className="galBtn" title="Open file" onClick={() => openLocal(current.target, "external")}>
+              <button
+                type="button"
+                className="galBtn"
+                title="Open file"
+                onClick={() => openLocal(current.target, "external")}
+              >
                 <ArrowUpRight size={15} />
               </button>
             )}
             {current.target && (
-              <button type="button" className="galBtn" title="Show in folder" onClick={() => openLocal(current.target, "reveal")}>
+              <button
+                type="button"
+                className="galBtn"
+                title="Show in folder"
+                onClick={() => openLocal(current.target, "reveal")}
+              >
                 <FolderOpen size={15} />
               </button>
             )}
-            <button type="button" className="galBtn" title={zoomed ? "Fit to screen" : "Zoom 2×"} onClick={() => setZoomed((z) => !z)}>
+            <button
+              type="button"
+              className="galBtn"
+              title={zoomed ? "Fit to screen" : "Zoom 2×"}
+              onClick={() => setZoomed((z) => !z)}
+            >
               {zoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
             </button>
-            <button type="button" className="galBtn" aria-label="Close image" onClick={() => dialog.current.close()}>
+            <button
+              type="button"
+              className="galBtn"
+              aria-label="Close image"
+              onClick={() => dialog.current.close()}
+            >
               <X size={16} />
             </button>
           </div>
           <div className={"galleryStage" + (zoomed ? " zoomed" : "")}>
             {gallery.length > 1 && (
-              <button type="button" className="galNav prev" aria-label="Previous image" onClick={() => step(-1)}>
+              <button
+                type="button"
+                className="galNav prev"
+                aria-label="Previous image"
+                onClick={() => step(-1)}
+              >
                 <ChevronLeft size={22} />
               </button>
             )}
-            <GalleryImage key={idx} item={current} {...{zoomed,setZoomed,step}} />
+            <GalleryImage
+              key={idx}
+              item={current}
+              {...{ zoomed, setZoomed, step }}
+            />
             {gallery.length > 1 && (
-              <button type="button" className="galNav next" aria-label="Next image" onClick={() => step(1)}>
+              <button
+                type="button"
+                className="galNav next"
+                aria-label="Next image"
+                onClick={() => step(1)}
+              >
                 <ChevronRight size={22} />
               </button>
             )}
@@ -251,13 +329,26 @@ export function relative(ms) {
         ? Math.floor(n / 60) + "h"
         : n < 10080
           ? Math.floor(n / 1440) + "d"
-          : new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+          : new Date(ms).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            });
 }
 export const number = (n) =>
-  n >= 1000000 ? +(n / 1000000).toFixed(1) + "M" : n >= 1000 ? +(n / 1000).toFixed(1) + "k" : String(n ?? 0);
+  n >= 1000000
+    ? +(n / 1000000).toFixed(1) + "M"
+    : n >= 1000
+      ? +(n / 1000).toFixed(1) + "k"
+      : String(n ?? 0);
 export function IconButton({ label, children, ...props }) {
   return (
-    <button type="button" className="iconBtn" title={label} aria-label={label} {...props}>
+    <button
+      type="button"
+      className="iconBtn"
+      title={label}
+      aria-label={label}
+      {...props}
+    >
       {children}
     </button>
   );
@@ -322,7 +413,11 @@ export function CopyButton({ value, label = "Copy" }) {
           set(true);
           setTimeout(() => set(false), 1600);
         } catch (e) {
-          window.dispatchEvent(new CustomEvent("pi:toast", { detail: "Copy failed: " + e.message }));
+          window.dispatchEvent(
+            new CustomEvent("pi:toast", {
+              detail: "Copy failed: " + e.message,
+            }),
+          );
         }
       }}
     >
@@ -332,9 +427,18 @@ export function CopyButton({ value, label = "Copy" }) {
 }
 export const Landscape = memo(function Landscape() {
   const terrain = [
-    ["M8 100 Q50 92 70 80 L96 83 L130 62 L164 76 L201 68 L255 92 L350 103", 0.25],
-    ["M15 107 L106 96 L150 81 L185 87 L226 73 L246 77 L286 64 L321 83 L352 85 L395 103", 0.52],
-    ["M24 109 Q66 103 105 90 Q147 73 202 95 Q252 111 305 89 Q344 83 399 110", 0.95],
+    [
+      "M8 100 Q50 92 70 80 L96 83 L130 62 L164 76 L201 68 L255 92 L350 103",
+      0.25,
+    ],
+    [
+      "M15 107 L106 96 L150 81 L185 87 L226 73 L246 77 L286 64 L321 83 L352 85 L395 103",
+      0.52,
+    ],
+    [
+      "M24 109 Q66 103 105 90 Q147 73 202 95 Q252 111 305 89 Q344 83 399 110",
+      0.95,
+    ],
   ];
   return (
     <svg viewBox="0 0 420 134" className="landscape" aria-hidden="true">
@@ -359,7 +463,15 @@ export const Landscape = memo(function Landscape() {
       <g mask="url(#veil)">
         <g clipPath="url(#land)">
           <circle cx="210" cy="75" r="51" fill="url(#sun)" />
-          <circle cx="210" cy="75" r="57" stroke="var(--accent)" fill="none" opacity=".42" strokeWidth=".7" />
+          <circle
+            cx="210"
+            cy="75"
+            r="57"
+            stroke="var(--accent)"
+            fill="none"
+            opacity=".42"
+            strokeWidth=".7"
+          />
           {Array.from({ length: 45 }, (_, i) => (
             <line
               key={i}
@@ -421,13 +533,18 @@ const EXT =
 const ABS_PATH =
   /^(?:file:\/\/[^\n]+|[A-Za-z]:[\\/][^\n]*|\\\\[^\\\s]+\\[^\n]+|\/(?:mnt|home|tmp|usr|opt|srv|var|etc|root|data|workspace|media)\/[^\n]+|~\/[^\n]+)$/;
 const REL_PATH = new RegExp(
-  String.raw`^(?:\.{1,2}[\\/])?[\p{L}\p{N}_@()+-][\p{L}\p{M}\p{N}_ .@()#+%'-]*(?:[\\/][\p{L}\p{M}\p{N}_ .@()#+%'-]+)*(?:[\\/]|\.(?:` + EXT + String.raw`))(?::\d+(?::\d+)?)?$`,
+  String.raw`^(?:\.{1,2}[\\/])?[\p{L}\p{N}_@()+-][\p{L}\p{M}\p{N}_ .@()#+%'-]*(?:[\\/][\p{L}\p{M}\p{N}_ .@()#+%'-]+)*(?:[\\/]|\.(?:` +
+    EXT +
+    String.raw`))(?::\d+(?::\d+)?)?$`,
   "iu",
 );
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
 const LOCAL_WEB = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 export const looksLikePath = (s) =>
-  typeof s === "string" && s.length < 400 && !/^https?:/i.test(s) && (ABS_PATH.test(s) || REL_PATH.test(s));
+  typeof s === "string" &&
+  s.length < 400 &&
+  !/^https?:/i.test(s) &&
+  (ABS_PATH.test(s) || REL_PATH.test(s));
 const decoded = (s) => {
   // The main process converts file URLs to native paths. Do not decode them twice.
   if (/^file:\/\//i.test(s)) return s;
@@ -437,34 +554,53 @@ const decoded = (s) => {
     return s;
   }
 };
-const toast = (detail) => window.dispatchEvent(new CustomEvent("pi:toast", { detail }));
-export const browse = (url) => window.dispatchEvent(new CustomEvent("pi:browse", { detail: url }));
+const toast = (detail) =>
+  window.dispatchEvent(new CustomEvent("pi:toast", { detail }));
+export const browse = (url) =>
+  window.dispatchEvent(new CustomEvent("pi:browse", { detail: url }));
 export const pictureURL = (p) =>
-  "pi-file://local/?p=" + encodeURIComponent(p) + "&cwd=" + encodeURIComponent(renderBase.cwd || "");
+  "pi-file://local/?p=" +
+  encodeURIComponent(p) +
+  "&cwd=" +
+  encodeURIComponent(renderBase.cwd || "");
 // Folders open in Explorer; pages, SVG and PDF open in the built-in browser; programs are only revealed.
 export async function openLocal(target, how = "open") {
   try {
     const r = await api("openPath", { path: target, cwd: renderBase.cwd, how });
     if (r?.internal) browse(r.internal);
     else if (r?.done === "revealed" && how !== "reveal")
-      toast("Shown in Explorer: programs and scripts from a chat are never run directly.");
+      toast(
+        "Shown in Explorer: programs and scripts from a chat are never run directly.",
+      );
   } catch (e) {
-    toast(String(e?.message || e).replace(/^Error invoking remote method .*?: Error: /, ""));
+    toast(
+      String(e?.message || e).replace(
+        /^Error invoking remote method .*?: Error: /,
+        "",
+      ),
+    );
   }
 }
 // A settling transcript can move under a stationary pointer between down and
 // up. Capture only primary mouse clicks, releasing on a drag for selection.
 function holdLink(e) {
-  if (e.button !== 0 || e.pointerType !== 'mouse') return;
+  if (e.button !== 0 || e.pointerType !== "mouse") return;
   const el = e.currentTarget;
-  const {clientX:x,clientY:y,pointerId:id} = e;
-  const move = event => {
-    if (event.pointerId === id && Math.hypot(event.clientX-x,event.clientY-y)>6) {
+  const { clientX: x, clientY: y, pointerId: id } = e;
+  const move = (event) => {
+    if (
+      event.pointerId === id &&
+      Math.hypot(event.clientX - x, event.clientY - y) > 6
+    ) {
       if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
     }
   };
-  el.addEventListener('lostpointercapture',()=>el.removeEventListener('pointermove',move),{once:true});
-  el.addEventListener('pointermove',move);
+  el.addEventListener(
+    "lostpointercapture",
+    () => el.removeEventListener("pointermove", move),
+    { once: true },
+  );
+  el.addEventListener("pointermove", move);
   el.setPointerCapture(id);
 }
 function LocalLink({ target, children }) {
@@ -478,7 +614,13 @@ function LocalLink({ target, children }) {
       <a href="#" title={target} onPointerDown={holdLink} onClick={go("open")}>
         {children}
       </a>
-      <button type="button" className="reveal" title="Show in folder" aria-label="Show in folder" onClick={go("reveal")}>
+      <button
+        type="button"
+        className="reveal"
+        title="Show in folder"
+        aria-label="Show in folder"
+        onClick={go("reveal")}
+      >
         <FolderOpen size={12} />
       </button>
     </span>
@@ -488,31 +630,44 @@ function githubLabel(href) {
   if (!/^https:\/\/(?:www\.)?github\.com\//i.test(href)) return null;
   try {
     const url = new URL(href);
-    const parts = url.pathname.split('/').filter(Boolean);
+    const parts = url.pathname.split("/").filter(Boolean);
     if (parts.length < 2) return null;
-    return parts.join('/') + url.search + url.hash;
-  } catch { return null; }
+    return parts.join("/") + url.search + url.hash;
+  } catch {
+    return null;
+  }
 }
 
 // User messages remain plain text: only link GitHub destinations, not arbitrary Markdown or HTML.
 export function UserText({ text }) {
   if (!text || !/github\.com/i.test(text)) return text;
   const out = [];
-  const links = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[([^\]\n]{1,300})\]\((https:\/\/(?:www\.)?github\.com\/[^\s<>"'`\])]+)\)|(?<![\w/:=])https:\/\/(?:www\.)?github\.com\/[^\s<>"'`\])]+/gi;
+  const links =
+    /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[([^\]\n]{1,300})\]\((https:\/\/(?:www\.)?github\.com\/[^\s<>"'`\])]+)\)|(?<![\w/:=])https:\/\/(?:www\.)?github\.com\/[^\s<>"'`\])]+/gi;
   let start = 0;
   for (const m of text.matchAll(links)) {
-    if (m[0].startsWith('`')) continue;
-    const href = m[2] || m[0].replace(/[.,;:!?]+$/, '');
+    if (m[0].startsWith("`")) continue;
+    const href = m[2] || m[0].replace(/[.,;:!?]+$/, "");
     if (!githubLabel(href)) continue;
-    out.push(text.slice(start, m.index), <WebLink key={m.index} href={href}>{m[1] || href}</WebLink>);
+    out.push(
+      text.slice(start, m.index),
+      <WebLink key={m.index} href={href}>
+        {m[1] || href}
+      </WebLink>,
+    );
     start = m.index + (m[2] ? m[0].length : href.length);
   }
-  return <>{out}{text.slice(start)}</>;
+  return (
+    <>
+      {out}
+      {text.slice(start)}
+    </>
+  );
 }
 function WebLink({ href, children }) {
   const label = githubLabel(href);
   return (
-    <span className={label ? 'webLink githubLink' : 'webLink'}>
+    <span className={label ? "webLink githubLink" : "webLink"}>
       <a
         href={href}
         title={href}
@@ -522,7 +677,17 @@ function WebLink({ href, children }) {
           api("link", { url: href }).catch((err) => toast(err.message));
         }}
       >
-        {label && <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.7 7.7 0 0 1 8 3.73c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49l-.01 2.32c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>}
+        {label && (
+          <svg
+            viewBox="0 0 16 16"
+            width="15"
+            height="15"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.7 7.7 0 0 1 8 3.73c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49l-.01 2.32c0 .21.15.46.55.38A8 8 0 0 0 8 0Z" />
+          </svg>
+        )}
         {label && children === href ? label : children}
         <ArrowUpRight size={12} />
       </a>
@@ -542,7 +707,8 @@ function WebLink({ href, children }) {
 const keepUrl = (url) => url;
 const mdComponents = {
   a: ({ href = "", children }) => {
-    if (/^https:\/\//i.test(href)) return <WebLink href={href}>{children}</WebLink>;
+    if (/^https:\/\//i.test(href))
+      return <WebLink href={href}>{children}</WebLink>;
     if (LOCAL_WEB.test(href))
       return (
         <a
@@ -559,7 +725,8 @@ const mdComponents = {
         </a>
       );
     const target = decoded(href);
-    if (looksLikePath(target)) return <LocalLink target={target}>{children}</LocalLink>;
+    if (looksLikePath(target))
+      return <LocalLink target={target}>{children}</LocalLink>;
     return <span>{children}</span>;
   },
   img: ({ src = "", alt }) => {
@@ -572,12 +739,15 @@ const mdComponents = {
             alt={alt || ""}
             localTarget={target}
             loading="lazy"
-            onError={(e) => e.currentTarget.parentElement.classList.add("missing")}
+            onError={(e) =>
+              e.currentTarget.parentElement.classList.add("missing")
+            }
           />
           <LocalLink target={target}>{alt || baseName(target)}</LocalLink>
         </span>
       );
-    if (/^https:\/\//i.test(src)) return <WebLink href={src}>{"Image: " + (alt || baseName(src))}</WebLink>;
+    if (/^https:\/\//i.test(src))
+      return <WebLink href={src}>{"Image: " + (alt || baseName(src))}</WebLink>;
     return <span>[{alt || "image"}]</span>;
   },
   code: ({ className, children }) => {
@@ -611,7 +781,12 @@ const mdComponents = {
 export const Rich = memo(function Rich({ text }) {
   return (
     <div className="markdown">
-      <Markdown remarkPlugins={[gfm]} components={mdComponents} urlTransform={keepUrl} skipHtml>
+      <Markdown
+        remarkPlugins={[gfm]}
+        components={mdComponents}
+        urlTransform={keepUrl}
+        skipHtml
+      >
         {text}
       </Markdown>
     </div>
@@ -623,7 +798,15 @@ export function Diff({ text }) {
       {text.split("\n").map((s, i) => (
         <span
           key={i}
-          className={s.startsWith("+") ? "add" : s.startsWith("-") ? "del" : s.startsWith("@@") ? "hunk" : ""}
+          className={
+            s.startsWith("+")
+              ? "add"
+              : s.startsWith("-")
+                ? "del"
+                : s.startsWith("@@")
+                  ? "hunk"
+                  : ""
+          }
         >
           {s + "\n"}
         </span>
@@ -637,15 +820,35 @@ function Tool({ call, result, running }) {
   let hint = "";
   try {
     const a = JSON.parse(call.args);
-    hint = a.path || a.file_path || a.Path || a.AbsolutePath || a.command || a.CommandLine || a.url || a.query || a.agent || a.pattern || a.description || "";
+    hint =
+      a.path ||
+      a.file_path ||
+      a.Path ||
+      a.AbsolutePath ||
+      a.command ||
+      a.CommandLine ||
+      a.url ||
+      a.query ||
+      a.agent ||
+      a.pattern ||
+      a.description ||
+      "";
   } catch {}
   return (
-    <details className={"tool" + (running ? " running" : "")} data-kind={kind} data-calls={name + (result?.failed ? "!" : "")}>
+    <details
+      className={"tool" + (running ? " running" : "")}
+      data-kind={kind}
+      data-calls={name + (result?.failed ? "!" : "")}
+    >
       <summary>
         <ChevronDown className="toolChevron" aria-hidden="true" />
         <i className="toolDot" aria-hidden="true" />
         <strong>{name}</strong>
-        {hint && <span className="toolHint ellipsis" title={String(hint)}>{String(hint)}</span>}
+        {hint && (
+          <span className="toolHint ellipsis" title={String(hint)}>
+            {String(hint)}
+          </span>
+        )}
         <span className="toolStatus">
           {running ? (
             <LoaderCircle className="spin" />
@@ -667,8 +870,14 @@ function Tool({ call, result, running }) {
         )}
         {result?.body && (
           <div className="toolSection">
-            <span className="toolSectionLabel">{result.failed ? "Error output" : "Output"}</span>
-            {name === "edit" ? <Diff text={result.body} /> : <pre className="output">{result.body}</pre>}
+            <span className="toolSectionLabel">
+              {result.failed ? "Error output" : "Output"}
+            </span>
+            {name === "edit" ? (
+              <Diff text={result.body} />
+            ) : (
+              <pre className="output">{result.body}</pre>
+            )}
           </div>
         )}
         <Pictures list={result?.pictures} />
@@ -676,7 +885,7 @@ function Tool({ call, result, running }) {
     </details>
   );
 }
-function Activity({turn}) {
+function Activity({ turn }) {
   const [open, setOpen] = useState(false);
   const counts = new Map();
   let failed = 0;
@@ -684,47 +893,113 @@ function Activity({turn}) {
     counts.set(call.name, (counts.get(call.name) || 0) + 1);
     if (turn.results.get(call.id)?.failed) failed++;
   }
-  return <details className={"turnTools" + (failed > 0 ? " hasError" : "")} data-calls={turn.calls.map(c => c.name + (turn.results.get(c.id)?.failed ? '!' : '')).join(' ')} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>
-      <ChevronDown className="toolChevron" aria-hidden="true" />
-      <i className="toolDot" aria-hidden="true" />
-      <span className="turnToolsCount">{turn.calls.length} tool {turn.calls.length === 1 ? 'call' : 'calls'}</span>
-      <span className="turnToolsList ellipsis">
-        {[...counts].map(([name,n]) => (
-          <em key={name} className="toolPill" data-kind={toolKind(name, false)}>{name}{n > 1 ? ` ×${n}` : ''}</em>
-        ))}
-      </span>
-      {failed > 0 && <b className="error">{failed} failed</b>}
-    </summary>
-    {open && <div className="turnToolsBody">{turn.calls.map(c => <Tool key={c.id} call={c} result={turn.results.get(c.id)} />)}</div>}
-  </details>;
+  return (
+    <details
+      className={"turnTools" + (failed > 0 ? " hasError" : "")}
+      data-calls={turn.calls
+        .map((c) => c.name + (turn.results.get(c.id)?.failed ? "!" : ""))
+        .join(" ")}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>
+        <ChevronDown className="toolChevron" aria-hidden="true" />
+        <i className="toolDot" aria-hidden="true" />
+        <span className="turnToolsCount">
+          {turn.calls.length} tool {turn.calls.length === 1 ? "call" : "calls"}
+        </span>
+        <span className="turnToolsList ellipsis">
+          {[...counts].map(([name, n]) => (
+            <em
+              key={name}
+              className="toolPill"
+              data-kind={toolKind(name, false)}
+            >
+              {name}
+              {n > 1 ? ` ×${n}` : ""}
+            </em>
+          ))}
+        </span>
+        {failed > 0 && <b className="error">{failed} failed</b>}
+      </summary>
+      {open && (
+        <div className="turnToolsBody">
+          {turn.calls.map((c) => (
+            <Tool key={c.id} call={c} result={turn.results.get(c.id)} />
+          ))}
+        </div>
+      )}
+    </details>
+  );
 }
-export const Transcript = memo(function Transcript({ rows, totalRows, onLoadMore, stream, busy, fork, note, find, status, tools, live, after, recalled, compactTools = true }) {
+export const Transcript = memo(function Transcript({
+  rows,
+  totalRows,
+  onLoadMore,
+  stream,
+  busy,
+  fork,
+  note,
+  find,
+  status,
+  tools,
+  live,
+  after,
+  recalled,
+  compactTools = true,
+}) {
   const [limit, expand] = useState(80);
   const groups = turns(rows, busy);
   let start = find ? 0 : Math.max(0, rows.length - limit);
-  while (start > 0 && rows[start].role !== 'user') start--;
+  while (start > 0 && rows[start].role !== "user") start--;
   const visible = rows.slice(start);
   const hidden = Math.max(0, (totalRows || rows.length) - visible.length);
-  const toolIds = new Set(visible.flatMap(r => r.calls || []).map(c => c.id));
+  const toolIds = new Set(
+    visible.flatMap((r) => r.calls || []).map((c) => c.id),
+  );
   const lastUser = visible.findLast((r) => r.role === "user")?.id;
   let previous = "";
   return (
     <>
       {hidden > 0 && (
-        <button className="secondary full" onClick={() => (visible.length === rows.length && onLoadMore ? onLoadMore() : expand((n) => n + 120))}>
+        <button
+          className="secondary full"
+          onClick={() =>
+            visible.length === rows.length && onLoadMore
+              ? onLoadMore()
+              : expand((n) => n + 120)
+          }
+        >
           Show older messages · {hidden} entries
         </button>
       )}
       {visible.map((row) => {
         const user = row.role === "user";
         const turn = groups.get(row);
-        const folded = compactTools && !find && !turn.running && turn.calls.length > 0;
+        const folded =
+          compactTools && !find && !turn.running && turn.calls.length > 0;
         const final = turn.end === row && !turn.running;
         const duration = final && elapsed(turn);
-        if (folded && !final && row.calls?.length && !row.body && !row.error && !row.images) return null;
+        if (
+          folded &&
+          !final &&
+          row.calls?.length &&
+          !row.body &&
+          !row.error &&
+          !row.images
+        )
+          return null;
         const bodyText = row.body || "";
-        const rulesAt = user && !find ? Math.max(bodyText.lastIndexOf("\n\nSupergoal protocol (Pi Desktop runs you in rounds"), bodyText.startsWith("Supergoal round ") ? bodyText.indexOf("\n") : -1) : -1;
+        const rulesAt =
+          user && !find
+            ? Math.max(
+                bodyText.lastIndexOf(
+                  "\n\nSupergoal protocol (Pi Desktop runs you in rounds",
+                ),
+                bodyText.startsWith("Supergoal round ")
+                  ? bodyText.indexOf("\n")
+                  : -1,
+              )
+            : -1;
         if (
           find &&
           !`${row.body} ${row.calls?.map((c) => c.name + " " + c.args + " " + turn.results.get(c.id)?.body)}`
@@ -732,7 +1007,10 @@ export const Transcript = memo(function Transcript({ rows, totalRows, onLoadMore
             .includes(find.toLowerCase())
         )
           return null;
-        if (row.role === "toolResult") return toolIds.has(row.call) ? null : <Tool key={row.id} result={row} />;
+        if (row.role === "toolResult")
+          return toolIds.has(row.call) ? null : (
+            <Tool key={row.id} result={row} />
+          );
         if (row.role === "summary")
           return (
             <details key={row.id} className="summary">
@@ -740,7 +1018,8 @@ export const Transcript = memo(function Transcript({ rows, totalRows, onLoadMore
               <Rich text={row.body} />
             </details>
           );
-        if (!row.body && !row.calls?.length && !row.error && !row.images) return null;
+        if (!row.body && !row.calls?.length && !row.error && !row.images)
+          return null;
         let handoff = null;
         if (!user && row.model) {
           if (previous && previous !== row.model)
@@ -755,66 +1034,124 @@ export const Transcript = memo(function Transcript({ rows, totalRows, onLoadMore
         }
         return (
           <Fragment key={row.id}>
-          {handoff}
-          {folded && final && <Activity turn={turn} />}
-          <article className={user ? "user" : "assistant"} data-vendor={user ? undefined : vendor(row.provider)}>
-            {user ? (
-              <div className="bubble">
-                {rulesAt > 0 ? <>{row.body.startsWith('Supergoal round ') ? row.body.split('.')[0] : row.body.slice(0, rulesAt)}<details className="roundRules">
-                  <summary>Supergoal instructions</summary>{row.body.startsWith('Supergoal round ') ? row.body : row.body.slice(rulesAt + 2)}
-                </details></> : <UserText text={row.body} />}
-                {row.images > 0 && !row.pictures?.length && <small>{row.images} image attachment(s)</small>}
-                <Pictures list={row.pictures} />
-                {row.id === lastUser && recalled > 0 && (
-                  <span className="recalled" title="Related past work was recalled automatically for this turn">
-                    <i />
-                    {recalled} {recalled === 1 ? "memory" : "memories"} recalled
-                  </span>
-                )}
-              </div>
-            ) : (
-              <>
-                {(row.body || row.error) && (
-                  <div className="byline">
-                    <span className={"spark " + (row.provider || "")} />
-                    {speaker(row.provider)} <span>{row.model}</span>
-                    {row.inference && <span title={`${row.inference.reason} · ${row.inference.ms} ms · ${row.inference.omitted} characters omitted`}>· {row.inference.level} · #{row.inference.step}</span>}
-                  </div>
-                )}
-                {row.body && <Rich text={find ? row.body : row.body.replace(/\n+SUPERGOAL:\s*(DONE|WAIT|BLOCKED|CONTINUE)\b([^\n]*)\s*$/i, (_, state, detail) => `\n\n*${state[0]}${state.slice(1).toLowerCase()}${detail}*`)} />}
-                <Pictures list={row.pictures} />
-              </>
-            )}
-            {!folded && row.calls?.map((c) => (
-              <Tool key={c.id} call={c} result={turn.results.get(c.id)} running={tools.includes(c.id)} />
-            ))}
-            {row.error && <p className="warning">{row.error}</p>}
-            {(row.body || row.error) && (
-              <div className="actions">
-                <CopyButton value={row.body} />
-                {!user && row.body && (
-                  <IconButton label="Save to project memory" onClick={() => note(row.body)}>
-                    <NotebookPen />
-                  </IconButton>
-                )}
-                {!busy && !user && row.body && !row.calls?.length && (
-                  <IconButton label="Branch here" onClick={() => fork(row.id)}>
-                    <GitFork />
-                  </IconButton>
-                )}
-                <small>
-                  {new Date(row.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  {duration && <time> · Took {duration}</time>}
-                  {row.tokens ? " · " + number(row.tokens) + " tokens" : ""}
-                </small>
-              </div>
-            )}
-          </article>
+            {handoff}
+            {folded && final && <Activity turn={turn} />}
+            <article
+              className={user ? "user" : "assistant"}
+              data-vendor={user ? undefined : vendor(row.provider)}
+            >
+              {user ? (
+                <div className="bubble">
+                  {rulesAt > 0 ? (
+                    <>
+                      {row.body.startsWith("Supergoal round ")
+                        ? row.body.split(".")[0]
+                        : row.body.slice(0, rulesAt)}
+                      <details className="roundRules">
+                        <summary>Supergoal instructions</summary>
+                        {row.body.startsWith("Supergoal round ")
+                          ? row.body
+                          : row.body.slice(rulesAt + 2)}
+                      </details>
+                    </>
+                  ) : (
+                    <UserText text={row.body} />
+                  )}
+                  {row.images > 0 && !row.pictures?.length && (
+                    <small>{row.images} image attachment(s)</small>
+                  )}
+                  <Pictures list={row.pictures} />
+                  {row.id === lastUser && recalled > 0 && (
+                    <span
+                      className="recalled"
+                      title="Related past work was recalled automatically for this turn"
+                    >
+                      <i />
+                      {recalled} {recalled === 1 ? "memory" : "memories"}{" "}
+                      recalled
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {(row.body || row.error) && (
+                    <div className="byline">
+                      <span className={"spark " + (row.provider || "")} />
+                      {speaker(row.provider)} <span>{row.model}</span>
+                      {row.inference && (
+                        <span
+                          title={`${row.inference.reason} · ${row.inference.ms} ms · ${row.inference.omitted} characters omitted`}
+                        >
+                          · {row.inference.level} · #{row.inference.step}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {row.body && (
+                    <Rich
+                      text={
+                        find
+                          ? row.body
+                          : row.body.replace(
+                              /\n+SUPERGOAL:\s*(DONE|WAIT|BLOCKED|CONTINUE)\b([^\n]*)\s*$/i,
+                              (_, state, detail) =>
+                                `\n\n*${state[0]}${state.slice(1).toLowerCase()}${detail}*`,
+                            )
+                      }
+                    />
+                  )}
+                  <Pictures list={row.pictures} />
+                </>
+              )}
+              {!folded &&
+                row.calls?.map((c) => (
+                  <Tool
+                    key={c.id}
+                    call={c}
+                    result={turn.results.get(c.id)}
+                    running={tools.includes(c.id)}
+                  />
+                ))}
+              {row.error && <p className="warning">{row.error}</p>}
+              {(row.body || row.error) && (
+                <div className="actions">
+                  <CopyButton value={row.body} />
+                  {!user && row.body && (
+                    <IconButton
+                      label="Save to project memory"
+                      onClick={() => note(row.body)}
+                    >
+                      <NotebookPen />
+                    </IconButton>
+                  )}
+                  {!busy && !user && row.body && !row.calls?.length && (
+                    <IconButton
+                      label="Branch here"
+                      onClick={() => fork(row.id)}
+                    >
+                      <GitFork />
+                    </IconButton>
+                  )}
+                  <small>
+                    {new Date(row.timestamp).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    {duration && <time> · Took {duration}</time>}
+                    {row.tokens ? " · " + number(row.tokens) + " tokens" : ""}
+                  </small>
+                </div>
+              )}
+            </article>
           </Fragment>
         );
       })}
       {stream && (
-        <article className="assistant live" data-vendor={vendor(live?.provider)} data-lamp="work">
+        <article
+          className="assistant live"
+          data-vendor={vendor(live?.provider)}
+          data-lamp="work"
+        >
           <div className="byline">
             <span className={"spark " + (live?.provider || "")} />
             {speaker(live?.provider)} <span>{live?.id}</span>
@@ -831,7 +1168,14 @@ export const Transcript = memo(function Transcript({ rows, totalRows, onLoadMore
     </>
   );
 });
-export function Picker({ title, items, close, placeholder = "Search…", selected, searchHistory = false }) {
+export function Picker({
+  title,
+  items,
+  close,
+  placeholder = "Search…",
+  selected,
+  searchHistory = false,
+}) {
   const [q, setQ] = useState(""),
     [pos, setPos] = useState(0),
     [matches, setMatches] = useState([]);
@@ -856,10 +1200,14 @@ export function Picker({ title, items, close, placeholder = "Search…", selecte
   const filtered = items.filter(
     (item) =>
       matches.includes(item.id) ||
-      `${item.label} ${item.sub || ""} ${item.keywords || ""}`.toLowerCase().includes(q.toLowerCase()),
+      `${item.label} ${item.sub || ""} ${item.keywords || ""}`
+        .toLowerCase()
+        .includes(q.toLowerCase()),
   );
   useEffect(() => {
-    list.current?.querySelectorAll(':scope > button')[pos]?.scrollIntoView({ block: "nearest" });
+    list.current
+      ?.querySelectorAll(":scope > button")
+      [pos]?.scrollIntoView({ block: "nearest" });
   }, [pos]);
   function choose(item) {
     if (item) {
@@ -883,7 +1231,10 @@ export function Picker({ title, items, close, placeholder = "Search…", selecte
         onKeyDown={(e) => {
           if (["ArrowDown", "ArrowUp"].includes(e.key)) {
             e.preventDefault();
-            setPos((pos + (e.key === "ArrowDown" ? 1 : -1) + filtered.length) % (filtered.length || 1));
+            setPos(
+              (pos + (e.key === "ArrowDown" ? 1 : -1) + filtered.length) %
+                (filtered.length || 1),
+            );
           } else if (e.key === "Enter") {
             e.preventDefault();
             e.stopPropagation();
@@ -894,15 +1245,34 @@ export function Picker({ title, items, close, placeholder = "Search…", selecte
       <div className="options" ref={list}>
         {filtered.map((item, i) => (
           <Fragment key={item.id || i}>
-          {item.section && item.section !== filtered[i-1]?.section && <div style={{padding:'10px 12px 4px',fontSize:11,fontWeight:650,letterSpacing:'.06em',opacity:.72}}>{item.section}</div>}
-          <button className={i === pos ? "hovered" : ""} onClick={() => choose(item)}>
-            {item.mark || (item.icon ? <item.icon /> : <BookOpen />)}
-            <span className="ellipsis">
-              {item.label}
-              {item.sub && <small className="ellipsis">{item.sub}</small>}
-            </span>
-            {selected !== undefined && selected === item.id ? <Check className="success" /> : item.hint ? <kbd>{item.hint}</kbd> : null}
-          </button>
+            {item.section && item.section !== filtered[i - 1]?.section && (
+              <div
+                style={{
+                  padding: "10px 12px 4px",
+                  fontSize: 11,
+                  fontWeight: 650,
+                  letterSpacing: ".06em",
+                  opacity: 0.72,
+                }}
+              >
+                {item.section}
+              </div>
+            )}
+            <button
+              className={i === pos ? "hovered" : ""}
+              onClick={() => choose(item)}
+            >
+              {item.mark || (item.icon ? <item.icon /> : <BookOpen />)}
+              <span className="ellipsis">
+                {item.label}
+                {item.sub && <small className="ellipsis">{item.sub}</small>}
+              </span>
+              {selected !== undefined && selected === item.id ? (
+                <Check className="success" />
+              ) : item.hint ? (
+                <kbd>{item.hint}</kbd>
+              ) : null}
+            </button>
           </Fragment>
         ))}
         {!filtered.length && <p className="muted">No matches</p>}

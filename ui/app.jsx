@@ -1,11 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
-import { usageTotals } from './usage.mjs';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
+import { usageTotals } from "./usage.mjs";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
   Search,
   PanelLeft,
-  PanelRight, ChevronsLeftRight,
+  PanelRight,
+  ChevronsLeftRight,
   Settings2,
   Library,
   FolderOpen,
@@ -72,36 +80,68 @@ import {
   renderBase,
 } from "./components";
 import { Inspector, Settings as SettingsView } from "./panels";
-import './style.css';
-import {useJobs} from './jobs';
-import { Connections, Dock, Activity, Deck, Readout, vendorOf, refreshQuota } from "./workspace";
+import "./style.css";
+import { useJobs } from "./jobs";
+import {
+  Connections,
+  Dock,
+  Activity,
+  Deck,
+  Readout,
+  vendorOf,
+  refreshQuota,
+} from "./workspace";
 import { hibernationState, hasLocalGpuJob } from "./hibernate.mjs";
-import { Globe, Blocks, ShieldOff, Workflow, Sparkles, RotateCcw } from "lucide-react";
-import './light.css';
-import './finish.css';
-import './focus.css';
-import './atelier.css';
-import './fulgurite.css';
-import './fulgurite-chrome.css';
-import './polish.css';
-import { Label, Mark, Strike, Folio, Placard, useShape } from './Fulgurite';
-import { sandURL } from './fulgurite/ground.mjs';
+import {
+  Globe,
+  Blocks,
+  ShieldOff,
+  Workflow,
+  Sparkles,
+  RotateCcw,
+} from "lucide-react";
+import "./light.css";
+import "./finish.css";
+import "./focus.css";
+import "./atelier.css";
+import "./fulgurite.css";
+import "./fulgurite-chrome.css";
+import "./polish.css";
+import { Label, Mark, Strike, Folio, Placard, useShape } from "./Fulgurite";
+import { sandURL } from "./fulgurite/ground.mjs";
 
-import { Landscape, SceneControls, SCENERY_ORDER, LEGACY_SCENES } from './horizon/Landscape';
-import { documentFile, attachmentPrompt } from './documents.js';
-import { effortFor, presetFor } from './effort.mjs';
-import { withEfforts, rankedModels, noteUse } from './model-picker.mjs';
-import { contextUsage } from './session-view.mjs';
-import {RunPulse} from './optics';
+import {
+  Landscape,
+  SceneControls,
+  SCENERY_ORDER,
+  LEGACY_SCENES,
+} from "./horizon/Landscape";
+import { documentFile, attachmentPrompt } from "./documents.js";
+import { effortFor, presetFor } from "./effort.mjs";
+import { withEfforts, rankedModels, noteUse } from "./model-picker.mjs";
+import { contextUsage } from "./session-view.mjs";
+import { RunPulse } from "./optics";
 import { useSupergoals, SupergoalStrip, SupergoalDialog } from "./supergoals";
 import { Target } from "lucide-react";
 const continuePrompt = (error) =>
   `Continue from where the conversation stopped${error ? ` (the last turn failed: ${error.slice(0, 240)})` : ""}. First check the current state of the files and what was already done, then carry on with the most recent unfinished request without redoing completed work.`;
 
 const modes = {
-  chat: { icon: MessageSquare, name: "Chat", sub: "Conversation only · no tools" },
-  plan: { icon: Compass, name: "Plan", sub: "Inspect project files, no shell or file edits" },
-  code: { icon: Code2, name: "Code", sub: "Edit files and run commands · full access unless the shield is on" },
+  chat: {
+    icon: MessageSquare,
+    name: "Chat",
+    sub: "Conversation only · no tools",
+  },
+  plan: {
+    icon: Compass,
+    name: "Plan",
+    sub: "Inspect project files, no shell or file edits",
+  },
+  code: {
+    icon: Code2,
+    name: "Code",
+    sub: "Edit files and run commands · full access unless the shield is on",
+  },
 };
 const presets = [
   {
@@ -150,12 +190,22 @@ const presets = [
 const shortcuts = [
   ["/continue", "Continue the interrupted turn"],
   ["/goal", "Normal goal: finish and verify in rounds", "supergoal"],
-  ["/explore", "Persistent explorer: never stop, keep trying new angles", "explore"],
-  ["/supergoal", "Work toward a goal in rounds, across usage limits", "supergoal"],
-  ['/model','Choose model','models'],
-  ['/terminal','Open shell'],['/browser','Preview a page'],['/connections','Apps and services','connections'],
+  [
+    "/explore",
+    "Persistent explorer: never stop, keep trying new angles",
+    "explore",
+  ],
+  [
+    "/supergoal",
+    "Work toward a goal in rounds, across usage limits",
+    "supergoal",
+  ],
+  ["/model", "Choose model", "models"],
+  ["/terminal", "Open shell"],
+  ["/browser", "Preview a page"],
+  ["/connections", "Apps and services", "connections"],
   ["/plan", "Inspect without editing"],
-  ['/code','Use all coding tools'],
+  ["/code", "Use all coding tools"],
   ["/chat", "Disable all tools"],
   ["/team", "Manage reviewers"],
   ["/memory", "Project notes"],
@@ -169,13 +219,18 @@ const shortcuts = [
   ["/help", "Keyboard shortcuts", "keys"],
 ];
 const defaults = {
-  theme:'dark',ask:false,font:'Inter',palette:'aurora',accent:'ember',web:true,
+  theme: "dark",
+  ask: false,
+  font: "Inter",
+  palette: "aurora",
+  accent: "ember",
+  web: true,
   zoom: 1,
   fontSize: 15,
-  density: 'balanced',
-  msgStyle: 'editorial',
-  chatWidth: 'standard',
-  radius: 'sharp',
+  density: "balanced",
+  msgStyle: "editorial",
+  chatWidth: "standard",
+  radius: "sharp",
   animSpeed: 1,
   bgBlur: 0,
   showMeta: true,
@@ -190,7 +245,8 @@ const defaults = {
   drafts: true,
   hibernate: true,
   instructions: "",
-  level:'auto',mode:'code',
+  level: "auto",
+  mode: "code",
 };
 const read = (key, fallback) => {
   try {
@@ -208,7 +264,17 @@ function persist(key, value) {
   }
 }
 function useSaved(key, initial) {
-  const [value,set]=useState(()=>{const saved=read(key,initial);if(key!=='prefs')return saved;const scene=LEGACY_SCENES[saved.scene]||saved.scene;return {...defaults,...saved,...(scene?{scene}:{}),...(saved.ask===undefined?{mode:'code',theme:'dark'}:{})};});
+  const [value, set] = useState(() => {
+    const saved = read(key, initial);
+    if (key !== "prefs") return saved;
+    const scene = LEGACY_SCENES[saved.scene] || saved.scene;
+    return {
+      ...defaults,
+      ...saved,
+      ...(scene ? { scene } : {}),
+      ...(saved.ask === undefined ? { mode: "code", theme: "dark" } : {}),
+    };
+  });
   return [
     value,
     (next) => {
@@ -217,14 +283,22 @@ function useSaved(key, initial) {
     },
   ];
 }
-const clean = (e) => String(e?.message || e).replace(/^Error invoking remote method .*?: Error: /, "");
+const clean = (e) =>
+  String(e?.message || e).replace(
+    /^Error invoking remote method .*?: Error: /,
+    "",
+  );
 const empty = { rows: [], title: "New session" };
 const newProject = { agents: [], notes: [], useMemory: true };
 function projectPath(p, backend) {
   if (backend !== "wsl") return p;
-  if (/^[a-z]:\\/i.test(p)) return "/mnt/" + p[0].toLowerCase() + p.slice(2).replaceAll("\\", "/");
-  return p.replace(/^\\\\(?:wsl\$|wsl\.localhost)\\[^\\]+/i, "").replaceAll("\\", "/");
+  if (/^[a-z]:\\/i.test(p))
+    return "/mnt/" + p[0].toLowerCase() + p.slice(2).replaceAll("\\", "/");
+  return p
+    .replace(/^\\\\(?:wsl\$|wsl\.localhost)\\[^\\]+/i, "")
+    .replaceAll("\\", "/");
 }
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
 function App() {
   const [prefs, setPrefs] = useSaved("prefs", defaults),
     [backend, setBackend] = useSaved("backend", "native"),
@@ -236,7 +310,7 @@ function App() {
     [connection, setConnection] = useState("starting"),
     [problem, setProblem] = useState("");
   const [history, setHistory] = useState([]),
-    [baseSession,setCurrent]=useState(empty),
+    [baseSession, setCurrent] = useState(empty),
     [project, setProject] = useState(newProject),
     [cwd, setCwd] = useState(""),
     [selected, setSelected] = useState(""),
@@ -246,7 +320,7 @@ function App() {
     [tab, setTab] = useState(""),
     [modal, setModal] = useState(null),
     [staged, setStaged] = useState(null),
-    [powerAction, setPowerAction] = useState(''),
+    [powerAction, setPowerAction] = useState(""),
     [toast, setToast] = useState(""),
     [warmCli, setWarmCli] = useState(0),
     [error, setError] = useState(""),
@@ -256,44 +330,56 @@ function App() {
   const [slashIndex, highlight] = useState(0);
   const [text, setText] = useState(""),
     [files, setFiles] = useState([]),
-    [reading,setReading]=useState(''),
-    [dock,setDock]=useState(''),[terminal,setTerminal]=useState(null),[browserUrl,setBrowserUrl]=useState(''),[access,setAccess]=useState({}),[team,setTeam]=useState(''),
+    [reading, setReading] = useState(""),
+    [dock, setDock] = useState(""),
+    [terminal, setTerminal] = useState(null),
+    [browserUrl, setBrowserUrl] = useState(""),
+    [access, setAccess] = useState({}),
+    [team, setTeam] = useState(""),
     [approvals, setApprovals] = useState([]),
-    [loginTask,setLoginTask]=useState(''),
+    [loginTask, setLoginTask] = useState(""),
     [auth, setAuth] = useState(),
     [login, setLogin] = useState(false),
     [find, setFind] = useState(null),
     [atBottom, setAtBottom] = useState(true),
     [flash, setFlash] = useState(0),
     [memCount, setMemCount] = useState(0);
-  const attachmentJob=useRef(null);
+  const attachmentJob = useRef(null);
   const input = useRef(),
     fileInput = useRef(),
     scroll = useRef(),
     timer = useRef(),
-    follow=useRef(true),
+    follow = useRef(true),
     requestId = useRef(0),
     draftId = useRef("");
   const change = (patch) => setPrefs({ ...prefs, ...patch });
   const model = info?.models.find((m) => m.key === selected),
     Mode = modes[mode].icon;
-  const orchestration = team === 'orchestrate';
-  const setOrchestration = enabled => setTeam(enabled ? 'orchestrate' : '');
-  const supervisor = info?.models.find(m => m.key === team && m.key !== selected);
-  const canSupervise = !!model && !model.cli && mode !== 'chat';
+  const orchestration = team === "orchestrate";
+  const setOrchestration = (enabled) => setTeam(enabled ? "orchestrate" : "");
+  const supervisor = info?.models.find(
+    (m) => m.key === team && m.key !== selected,
+  );
+  const canSupervise = !!model && !model.cli && mode !== "chat";
   useEffect(() => {
-    if (team && !orchestration && (!canSupervise || !supervisor)) setTeam('');
+    if (team && !orchestration && (!canSupervise || !supervisor)) setTeam("");
   }, [team, orchestration, canSupervise, supervisor]);
   function chooseSupervisor() {
-    if (busy) return toastMsg('Wait for the current turn to finish.');
-    if (!canSupervise) return toastMsg('Choose a Pi worker in Plan or Code first.');
-    show('supervisor');
+    if (busy) return toastMsg("Wait for the current turn to finish.");
+    if (!canSupervise)
+      return toastMsg("Choose a Pi worker in Plan or Code first.");
+    show("supervisor");
   }
-  const dark = prefs.theme === "dark" || (prefs.theme === "system" && system.dark);
-  function openDock(kind,url='',cli=''){
-   if(kind==='terminal'&&(!terminal||cli||terminal.cwd!==cwd)){setTerminal({cwd,stamp:Date.now()});setLoginTask(cli);}
-   if(kind==='browser'&&url)setBrowserUrl({href:url});
-   setTab('');setDock(kind);
+  const dark =
+    prefs.theme === "dark" || (prefs.theme === "system" && system.dark);
+  function openDock(kind, url = "", cli = "") {
+    if (kind === "terminal" && (!terminal || cli || terminal.cwd !== cwd)) {
+      setTerminal({ cwd, stamp: Date.now() });
+      setLoginTask(cli);
+    }
+    if (kind === "browser" && url) setBrowserUrl({ href: url });
+    setTab("");
+    setDock(kind);
   }
   const toastMsg = useCallback((msg) => {
     setToast(msg);
@@ -315,7 +401,10 @@ function App() {
     const { rows, usage, ...entry } = item;
     if (rows) {
       const last = rows.at(-1);
-      entry.provider = rows.findLast((r) => r.role === "assistant" && r.provider)?.provider || entry.provider || "";
+      entry.provider =
+        rows.findLast((r) => r.role === "assistant" && r.provider)?.provider ||
+        entry.provider ||
+        "";
       entry.stalled =
         last && (last.role === "user" || last.role === "toolResult")
           ? { waiting: true }
@@ -325,10 +414,35 @@ function App() {
     }
     setHistory((prev) => [entry, ...prev.filter((i) => i.id !== item.id)]);
   };
-  const usageKey = 'modelsUsed:' + backend;
-  const modelStats = () => read(usageKey,{recent:[],counts:{}});
-  const jobs=useJobs({models:info?.models,recordUse:key=>persist(usageKey,noteUse(modelStats(),key)),setCurrent,putCard,toastMsg,setError,notify:prefs.notify,draftId,backend,persist,restoreDraft:(txt,attached)=>{if(txt)updateDraft(text?txt+'\n\n'+text:txt);if(attached?.length)setFiles(prev=>[...attached,...prev].slice(0,12));}});
-  const active=jobs.active,busy=!!active,current=active?.snapshot||baseSession,status=active?.status,stream=active?.stream||'',reviews=active?.reviews||{},tools=active?.tools||[],queues=active?.queues||[],forced=active?.forced||null,stop=()=>jobs.stop();
+  const usageKey = "modelsUsed:" + backend;
+  const modelStats = () => read(usageKey, { recent: [], counts: {} });
+  const jobs = useJobs({
+    models: info?.models,
+    recordUse: (key) => persist(usageKey, noteUse(modelStats(), key)),
+    setCurrent,
+    putCard,
+    toastMsg,
+    setError,
+    notify: prefs.notify,
+    draftId,
+    backend,
+    persist,
+    restoreDraft: (txt, attached) => {
+      if (txt) updateDraft(text ? txt + "\n\n" + text : txt);
+      if (attached?.length)
+        setFiles((prev) => [...attached, ...prev].slice(0, 12));
+    },
+  });
+  const active = jobs.active,
+    busy = !!active,
+    current = active?.snapshot || baseSession,
+    status = active?.status,
+    stream = active?.stream || "",
+    reviews = active?.reviews || {},
+    tools = active?.tools || [],
+    queues = active?.queues || [],
+    forced = active?.forced || null,
+    stop = () => jobs.stop();
   // Supergoal rounds reuse the normal run path with explicit options; see ui/supergoals.jsx.
   async function runRound(goal, prompt, key, canLaunch) {
     const chosen = info?.models.find((m) => m.key === key);
@@ -349,10 +463,14 @@ function App() {
       cwd: goal.cwd,
       mode: goal.mode || "code",
       model: key,
-      level: effort, adaptive: goal.level === 'auto', lean:prefs.lean!==false, optimize: prefs.optimize !== false,
+      level: effort,
+      adaptive: goal.level === "auto",
+      lean: prefs.lean !== false,
+      optimize: prefs.optimize !== false,
       ask: prefs.ask === true,
       orchestration: !!goal.orchestration && !chosen.cli,
-      supervisor: !chosen.cli && goal.supervisor !== key ? goal.supervisor : undefined,
+      supervisor:
+        !chosen.cli && goal.supervisor !== key ? goal.supervisor : undefined,
       agents: proj.agents,
       prompt,
       images: [],
@@ -366,14 +484,26 @@ function App() {
       compact: false,
     };
     // Shown live only when you are already looking at that session and nothing else runs.
-    const foreground = !jobs.active && (goal.id ? current.id === goal.id : goal.round === 1 && !current.id && !current.rows.length && goal.cwd === cwd && !goal.resumeAt);
-    return jobs.launch(base, opts, null, { background: !foreground, tag: goal.key });
+    const foreground =
+      !jobs.active &&
+      (goal.id
+        ? current.id === goal.id
+        : goal.round === 1 &&
+          !current.id &&
+          !current.rows.length &&
+          goal.cwd === cwd &&
+          !goal.resumeAt);
+    return jobs.launch(base, opts, null, {
+      background: !foreground,
+      tag: goal.key,
+    });
   }
   const supergoals = useSupergoals({
     backend,
     ready: connection === "ready" && !!info,
     runRound,
-    notify: (title, body) => api("notify", { title, body, always: true }).catch(() => {}),
+    notify: (title, body) =>
+      api("notify", { title, body, always: true }).catch(() => {}),
   });
   const stopGoal = (g) => {
     const j = jobs.all.find((x) => x.tag === g.key);
@@ -384,8 +514,10 @@ function App() {
     if (j) {
       resetView(j.snapshot, j.opts.cwd);
       jobs.focus(j);
-      setSelected(j.opts.model); setLevel(j.opts.adaptive?'auto':j.opts.level); setMode(j.opts.mode);
-      setTeam(j.opts.supervisor || (j.opts.orchestration ? 'orchestrate' : ''));
+      setSelected(j.opts.model);
+      setLevel(j.opts.adaptive ? "auto" : j.opts.level);
+      setMode(j.opts.mode);
+      setTeam(j.opts.supervisor || (j.opts.orchestration ? "orchestrate" : ""));
     } else if (g.id) open({ id: g.id });
   };
   const [clock, setClock] = useState(Date.now());
@@ -401,7 +533,9 @@ function App() {
   }, [activeCount]);
   useEffect(() => {
     if (connection === "ready" && info)
-      api("hibernate", { idleMinutes: prefs.hibernate !== false ? 8 : 0 }).catch(() => {});
+      api("hibernate", {
+        idleMinutes: prefs.hibernate !== false ? 8 : 0,
+      }).catch(() => {});
   }, [connection, info, prefs.hibernate]);
   useEffect(() => {
     let timer = null;
@@ -452,7 +586,8 @@ function App() {
     };
   }, [prefs.hibernate, activeCount]);
   const hibernateNow = useCallback(() => {
-    if (activeCount > 0) return toastMsg("Finish active tasks before hibernating");
+    if (activeCount > 0)
+      return toastMsg("Finish active tasks before hibernating");
     manualSleep.current = true;
     setManualHibernating(true);
     setHibernating(true);
@@ -472,7 +607,7 @@ function App() {
     }, 30000);
     return () => clearInterval(t);
   }, [hibernating]);
-  const welcome=!busy&&!current.rows.length;
+  const welcome = !busy && !current.rows.length;
   const scenery = SCENERY_ORDER.includes(prefs.scene);
   // Sessions that just finished stay warm for a minute: their glass is still cooling.
   const runningIds = jobs.all.map((j) => j.session).filter(Boolean);
@@ -483,27 +618,63 @@ function App() {
     wasRunning.current = runningIds;
     if (!ended.length) return;
     const at = Date.now();
-    setCooling((c) => ({ ...c, ...Object.fromEntries(ended.map((id) => [id, at])) }));
-    setTimeout(() => setCooling((c) => Object.fromEntries(Object.entries(c).filter(([, t]) => Date.now() - t < 60000))), 61000);
-  }, [runningIds.join('|')]);
+    setCooling((c) => ({
+      ...c,
+      ...Object.fromEntries(ended.map((id) => [id, at])),
+    }));
+    setTimeout(
+      () =>
+        setCooling((c) =>
+          Object.fromEntries(
+            Object.entries(c).filter(([, t]) => Date.now() - t < 60000),
+          ),
+        ),
+      61000,
+    );
+  }, [runningIds.join("|")]);
   // The home screen shows the glass from the latest session in this project.
   const latest = useMemo(
-    () => history.filter((s) => s.cwd === cwd && !archived.includes(s.id)).sort((a, b) => b.modified - a.modified)[0],
+    () =>
+      history
+        .filter((s) => s.cwd === cwd && !archived.includes(s.id))
+        .sort((a, b) => b.modified - a.modified)[0],
     [history, cwd, archived],
   );
   const latestRunning = !!(latest && runningIds.includes(latest.id));
-  const homeShape = useShape(welcome ? latest?.id : null, latest ? (latestRunning ? Math.floor(latest.modified / 20000) : latest.modified) : 0);
-  const accession = latest ? history.filter((s) => s.cwd === cwd && (s.created || s.modified) <= (latest.created || latest.modified)).length : 1;
-  const currentItem = current.id ? history.find((s) => s.id === current.id) : null;
+  const homeShape = useShape(
+    welcome ? latest?.id : null,
+    latest
+      ? latestRunning
+        ? Math.floor(latest.modified / 20000)
+        : latest.modified
+      : 0,
+  );
+  const accession = latest
+    ? history.filter(
+        (s) =>
+          s.cwd === cwd &&
+          (s.created || s.modified) <= (latest.created || latest.modified),
+      ).length
+    : 1;
+  const currentItem = current.id
+    ? history.find((s) => s.id === current.id)
+    : null;
   const currentNumber = current.id
     ? currentItem
-      ? history.filter((s) => s.cwd === currentItem.cwd && (s.created || s.modified) <= (currentItem.created || currentItem.modified)).length
+      ? history.filter(
+          (s) =>
+            s.cwd === currentItem.cwd &&
+            (s.created || s.modified) <=
+              (currentItem.created || currentItem.modified),
+        ).length
       : history.filter((s) => s.cwd === (current.cwd || cwd)).length + 1
     : 0;
   // The strike plays once per house: again when the whole room changed (0.2.27).
-  const [struck, setStruck] = useState(() => read('struck2', false));
+  const [struck, setStruck] = useState(() => read("struck2", false));
   const collection = useMemo(() => {
-    const mine = history.filter((s) => s.cwd === cwd).sort((a, b) => (a.created || a.modified) - (b.created || b.modified));
+    const mine = history
+      .filter((s) => s.cwd === cwd)
+      .sort((a, b) => (a.created || a.modified) - (b.created || b.modified));
     return mine.map((s, i) => ({ ...s, number: i + 1 })).reverse();
   }, [history, cwd]);
   const [cinema, setCinema] = useState(false);
@@ -519,7 +690,7 @@ function App() {
     const onToast = (e) => toastMsg(String(e.detail));
     const onBrowse = (e) => {
       const url = String(e.detail);
-      openDock('browser', url);
+      openDock("browser", url);
     };
     addEventListener("pi:toast", onToast);
     addEventListener("pi:browse", onBrowse);
@@ -548,7 +719,17 @@ function App() {
             setFiles((prev) =>
               prev.length >= 12
                 ? (toastMsg("Attach up to 12 files per message"), prev)
-                : [...prev, { name: img.name, image: { type: "image", mimeType: img.mimeType, data: img.data } }],
+                : [
+                    ...prev,
+                    {
+                      name: img.name,
+                      image: {
+                        type: "image",
+                        mimeType: img.mimeType,
+                        data: img.data,
+                      },
+                    },
+                  ],
             );
           })
           .catch(fail);
@@ -563,7 +744,9 @@ function App() {
   }, [toastMsg]);
   const slash =
     !busy && /^\/\w*$/.test(text)
-      ? shortcuts.filter(([cmd]) => cmd.startsWith(text) && (cmd !== "/compact" || current.id))
+      ? shortcuts.filter(
+          ([cmd]) => cmd.startsWith(text) && (cmd !== "/compact" || current.id),
+        )
       : [];
   function chooseShortcut([cmd, , dialog]) {
     updateDraft("");
@@ -574,18 +757,21 @@ function App() {
       if (p) {
         setSelected(p.model);
         setLevel(p.level);
-        toastMsg(`${cmd.slice(1)} · ${p.model.split("/").pop()}${p.level && p.level !== "off" ? " · " + p.level : ""}`);
+        toastMsg(
+          `${cmd.slice(1)} · ${p.model.split("/").pop()}${p.level && p.level !== "off" ? " · " + p.level : ""}`,
+        );
       }
-    }
-    else if (cmd === "/hibernate") hibernateNow();
-    else if(cmd==='/terminal'||cmd==='/browser')openDock(cmd.slice(1));
-    else if (cmd === '/memory' || cmd === '/team') setTab(cmd === "/team" ? "Agents" : "Memory");
+    } else if (cmd === "/hibernate") hibernateNow();
+    else if (cmd === "/terminal" || cmd === "/browser") openDock(cmd.slice(1));
+    else if (cmd === "/memory" || cmd === "/team")
+      setTab(cmd === "/team" ? "Agents" : "Memory");
     else setMode(cmd.slice(1));
   }
   function updateDraft(value) {
     highlight(0);
     setText(value);
-    if (prefs.drafts && draftId.current) persist(draftId.current, value || undefined);
+    if (prefs.drafts && draftId.current)
+      persist(draftId.current, value || undefined);
   }
   function loadDraft(item, where, engine) {
     draftId.current = `draft:${engine}:${item.id || where}`;
@@ -596,11 +782,13 @@ function App() {
     setCurrent(item);
     setProject(read("project:" + engine + ":" + where, newProject));
     loadDraft(item, where, engine);
-    attachmentJob.current=null;setReading('');
+    attachmentJob.current = null;
+    setReading("");
     setFiles([]);
     setError("");
     setFind(null);
-    jobs.focus(null);setOrchestration(false);
+    jobs.focus(null);
+    setOrchestration(false);
     follow.current = true;
     setAtBottom(true);
     persist("cwd:" + engine, where);
@@ -614,8 +802,17 @@ function App() {
     }
   }
   async function connect(engine) {
-    if(jobs.all.length||login||supergoals.goals.some(g=>g.state==='running')){toastMsg('Stop running sessions before switching engines');return;}
-    setDock('');setTerminal(null);setAccess({});
+    if (
+      jobs.all.length ||
+      login ||
+      supergoals.goals.some((g) => g.state === "running")
+    ) {
+      toastMsg("Stop running sessions before switching engines");
+      return;
+    }
+    setDock("");
+    setTerminal(null);
+    setAccess({});
     setBackend(engine);
     setConnection("starting");
     setProblem("");
@@ -625,7 +822,7 @@ function App() {
     setModal(null);
     try {
       const data = await api("connect", { backend: engine });
-      setInfo({...data,models:withEfforts(data.models)});
+      setInfo({ ...data, models: withEfforts(data.models) });
       const target = read("model:" + engine, data.preferred);
       const hasModel = (key) => data.models.some((m) => m.key === key);
       // Never redirect a saved local-only selection to a hosted provider.
@@ -634,11 +831,15 @@ function App() {
           ? target
           : target?.startsWith("desktop-")
             ? ""
-            : [data.preferred, "openai/gpt-6.3-astra"].find(hasModel) || data.models[0]?.key || "",
+            : [data.preferred, "openai/gpt-6.3-astra"].find(hasModel) ||
+              data.models[0]?.key ||
+              "",
       );
       const folder = read("cwd:" + engine, data.base);
       const where =
-        folder === data.base ? folder : await api("folder", { cwd: folder }).catch(() => data.base);
+        folder === data.base
+          ? folder
+          : await api("folder", { cwd: folder }).catch(() => data.base);
       resetView(empty, where, engine);
       setConnection("ready");
       reload();
@@ -649,8 +850,24 @@ function App() {
     }
   }
   function selectModel(key) {
-    if(active){active.nextModel=key;jobs.updateQueued(o=>({...o,model:key,supervisor:!info.models.find(m=>m.key===key)?.cli && key!==supervisor?.key ? supervisor?.key : undefined,orchestration:!info.models.find(m=>m.key===key)?.cli&&orchestration}));toastMsg('Model changed for the next message. The running turn keeps its model.');}
-    if(info.models.find(m=>m.key===key)?.cli)setOrchestration(false);
+    if (active) {
+      active.nextModel = key;
+      jobs.updateQueued((o) => ({
+        ...o,
+        model: key,
+        supervisor:
+          !info.models.find((m) => m.key === key)?.cli &&
+          key !== supervisor?.key
+            ? supervisor?.key
+            : undefined,
+        orchestration:
+          !info.models.find((m) => m.key === key)?.cli && orchestration,
+      }));
+      toastMsg(
+        "Model changed for the next message. The running turn keeps its model.",
+      );
+    }
+    if (info.models.find((m) => m.key === key)?.cli) setOrchestration(false);
     setSelected(key);
     persist("model:" + backend, key);
   }
@@ -658,10 +875,14 @@ function App() {
     setInfo((prev) => ({ ...prev, models: withEfforts(list) }));
     const choices = list.filter((m) => m.provider === provider);
     if (!choices.length) {
-      toastMsg("No models found for that provider. Check your Pi configuration.");
+      toastMsg(
+        "No models found for that provider. Check your Pi configuration.",
+      );
       return;
     }
-    selectModel((choices.find((m) => m.id === "gpt-6.3-astra") || choices[0]).key);
+    selectModel(
+      (choices.find((m) => m.id === "gpt-6.3-astra") || choices[0]).key,
+    );
     show("models");
   }
   async function signIn() {
@@ -674,13 +895,13 @@ function App() {
     }
   }
   useEffect(() => {
-    const off=window.desktop.listen(({event,data,runId})=>{
+    const off = window.desktop.listen(({ event, data, runId }) => {
       switch (event) {
         case "theme":
           setSystem((prev) => ({ ...prev, dark: data }));
           break;
-        case 'approve':
-          setApprovals(prev=>[...prev,{...data,runId}]);
+        case "approve":
+          setApprovals((prev) => [...prev, { ...data, runId }]);
           break;
         case "answered":
           setApprovals((prev) => prev.filter((a) => a.id !== data));
@@ -696,17 +917,22 @@ function App() {
           break;
         case "auth":
           setAuth((prev) => ({ ...prev, ...data }));
-          if (data.type === "auth_url") api("link", { url: data.url }).catch(fail);
+          if (data.type === "auth_url")
+            api("link", { url: data.url }).catch(fail);
           break;
       }
     });
-    const storageFull = () => toastMsg("Local storage is full. Changes may not persist.");
+    const storageFull = () =>
+      toastMsg("Local storage is full. Changes may not persist.");
     window.addEventListener("storagefull", storageFull);
     api("system").then((sys) => {
       setSystem(sys);
       connect(sys.windows ? backend : "native");
     });
-    const checkUpdate = () => api("stagedUpdate").then(setStaged).catch(() => {});
+    const checkUpdate = () =>
+      api("stagedUpdate")
+        .then(setStaged)
+        .catch(() => {});
     checkUpdate();
     const updateTimer = setInterval(checkUpdate, 10 * 60e3);
     return () => {
@@ -717,52 +943,88 @@ function App() {
   }, []);
   useEffect(() => {
     if (!prefs.drafts) {
-      for (const k of Object.keys(localStorage)) if (k.startsWith("pi:draft:")) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith("pi:draft:")) localStorage.removeItem(k);
     }
   }, [prefs.drafts]);
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = dark ? 'dark' : 'light';
-    root.dataset.scene = prefs.scene || 'studio';
-    root.dataset.palette = prefs.palette || 'aurora';
-    root.dataset.accent = prefs.accent || 'ember';
-    root.dataset.density = prefs.density || 'balanced';
-    root.dataset.msgStyle = prefs.msgStyle || 'editorial';
-    root.dataset.radius = prefs.radius || 'subtle';
-    root.dataset.chatWidth = prefs.wideChat ? 'full' : (prefs.chatWidth || 'standard');
-    root.dataset.colorAccents = prefs.colorAccents === false ? 'off' : 'on';
-    root.dataset.showMeta = prefs.showMeta === false ? 'off' : 'on';
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.scene = prefs.scene || "studio";
+    root.dataset.palette = prefs.palette || "aurora";
+    root.dataset.accent = prefs.accent || "ember";
+    root.dataset.density = prefs.density || "balanced";
+    root.dataset.msgStyle = prefs.msgStyle || "editorial";
+    root.dataset.radius = prefs.radius || "subtle";
+    root.dataset.chatWidth = prefs.wideChat
+      ? "full"
+      : prefs.chatWidth || "standard";
+    root.dataset.colorAccents = prefs.colorAccents === false ? "off" : "on";
+    root.dataset.showMeta = prefs.showMeta === false ? "off" : "on";
     const fontMap = {
       Inter: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-      Manrope: 'Manrope, Inter, system-ui, sans-serif',
-      'Space Grotesk': '"Space Grotesk", Inter, system-ui, sans-serif',
-      'Source Serif 4': '"Source Serif 4", Georgia, serif',
-      Newsreader: 'Newsreader, Georgia, serif',
+      Manrope: "Manrope, Inter, system-ui, sans-serif",
+      "Space Grotesk": '"Space Grotesk", Inter, system-ui, sans-serif',
+      "Source Serif 4": '"Source Serif 4", Georgia, serif',
+      Newsreader: "Newsreader, Georgia, serif",
       Mono: 'Mono, "JetBrains Mono", ui-monospace, monospace',
     };
     const chosenFont = fontMap[prefs.font] || fontMap.Inter;
-    root.style.setProperty('--serif', chosenFont);
-    root.style.setProperty('--chat-size', `${Math.max(12, Math.min(20, Number(prefs.fontSize) || 15))}px`);
-    root.style.setProperty('--bg-blur', `${Math.max(0, Math.min(24, Number(prefs.bgBlur) || 0))}px`);
-    root.style.removeProperty('--ui');
+    root.style.setProperty("--serif", chosenFont);
+    root.style.setProperty(
+      "--chat-size",
+      `${Math.max(12, Math.min(20, Number(prefs.fontSize) || 15))}px`,
+    );
+    root.style.setProperty(
+      "--bg-blur",
+      `${Math.max(0, Math.min(24, Number(prefs.bgBlur) || 0))}px`,
+    );
+    root.style.removeProperty("--ui");
     try {
       const sand = `url(${sandURL(dark, window.devicePixelRatio)})`;
-      root.style.setProperty('--sand', sand);
-      root.style.setProperty('--sand-plate', sand + ' 0 0 / 160px');
+      root.style.setProperty("--sand", sand);
+      root.style.setProperty("--sand-plate", sand + " 0 0 / 160px");
     } catch {}
     api("theme", { dark: !!dark });
-  }, [dark, prefs.scene, prefs.font, prefs.palette, prefs.accent, prefs.fontSize, prefs.density, prefs.msgStyle, prefs.radius, prefs.chatWidth, prefs.wideChat, prefs.colorAccents, prefs.showMeta, prefs.bgBlur]);
+  }, [
+    dark,
+    prefs.scene,
+    prefs.font,
+    prefs.palette,
+    prefs.accent,
+    prefs.fontSize,
+    prefs.density,
+    prefs.msgStyle,
+    prefs.radius,
+    prefs.chatWidth,
+    prefs.wideChat,
+    prefs.colorAccents,
+    prefs.showMeta,
+    prefs.bgBlur,
+  ]);
   useEffect(() => {
     api("zoom", { value: prefs.zoom });
   }, [prefs.zoom]);
   useLayoutEffect(() => {
     const s = scroll.current;
-    if (prefs.autoScroll !== false && follow.current && s) s.scrollTop = s.scrollHeight;
-  }, [current, stream, busy, tools, status, tab, prefs.wideChat, prefs.autoScroll]);
+    if (prefs.autoScroll !== false && follow.current && s)
+      s.scrollTop = s.scrollHeight;
+  }, [
+    current,
+    stream,
+    busy,
+    tools,
+    status,
+    tab,
+    prefs.wideChat,
+    prefs.autoScroll,
+  ]);
   useLayoutEffect(() => {
     const view = scroll.current;
     if (!view) return;
-    const resize = new ResizeObserver(() => { if (follow.current) view.scrollTop = view.scrollHeight; });
+    const resize = new ResizeObserver(() => {
+      if (follow.current) view.scrollTop = view.scrollHeight;
+    });
     resize.observe(view);
     return () => resize.disconnect();
   }, [welcome, connection]);
@@ -790,12 +1052,13 @@ function App() {
   };
   const applyLoaded = (loaded) => {
     resetView(loaded, loaded.cwd);
-    if (info.models.some((m) => m.key === loaded.model)) setSelected(loaded.model);
+    if (info.models.some((m) => m.key === loaded.model))
+      setSelected(loaded.model);
     else if (loaded.model) {
       setSelected("");
       toastMsg("Previous model unavailable. Choose a model before sending.");
     }
-    setLevel(prefs.level === 'auto' ? 'auto' : loaded.level || prefs.level);
+    setLevel(prefs.level === "auto" ? "auto" : loaded.level || prefs.level);
   };
   const prefetch = (item) => {
     if (!item?.id || jobs.lookup(item.id)) return;
@@ -808,9 +1071,19 @@ function App() {
       .finally(() => prefetching.current.delete(key));
   };
   async function open(item) {
-    const token=++requestId.current;
-    const live=jobs.lookup(item.id);
-    if(live){resetView(live.snapshot,live.opts.cwd);jobs.focus(live);setMode(live.opts.mode);setSelected(live.nextModel||live.opts.model);setLevel(live.opts.adaptive?'auto':live.opts.level);setTeam(live.opts.supervisor || (live.opts.orchestration ? 'orchestrate' : ''));return;}
+    const token = ++requestId.current;
+    const live = jobs.lookup(item.id);
+    if (live) {
+      resetView(live.snapshot, live.opts.cwd);
+      jobs.focus(live);
+      setMode(live.opts.mode);
+      setSelected(live.nextModel || live.opts.model);
+      setLevel(live.opts.adaptive ? "auto" : live.opts.level);
+      setTeam(
+        live.opts.supervisor || (live.opts.orchestration ? "orchestrate" : ""),
+      );
+      return;
+    }
     const key = `${item.id}@${item.modified || 0}`;
     const cached = sessionCache.current.get(key);
     if (cached) {
@@ -820,7 +1093,7 @@ function App() {
     try {
       const loaded = await api("load", { id: item.id, limit: 80 });
       cachePut(key, loaded);
-      if(token!==requestId.current)return;
+      if (token !== requestId.current) return;
       applyLoaded(loaded);
     } catch (e) {
       fail(e);
@@ -833,7 +1106,11 @@ function App() {
       const full = await api("load", { id });
       const item = history.find((h) => h.id === id);
       if (item) cachePut(`${id}@${item.modified || 0}`, full);
-      setCurrent((c) => (c.id === id ? { ...full, truncated: false, totalRows: full.rows.length } : c));
+      setCurrent((c) =>
+        c.id === id
+          ? { ...full, truncated: false, totalRows: full.rows.length }
+          : c,
+      );
     } catch (e) {
       fail(e);
     }
@@ -869,7 +1146,8 @@ function App() {
       save: (v) => {
         const notes = project.notes.slice();
         notes[index ?? notes.length] = v;
-        if (notes.join("\n\n").length > 12000) throw Error("Project memory exceeds 12,000 characters.");
+        if (notes.join("\n\n").length > 12000)
+          throw Error("Project memory exceeds 12,000 characters.");
         update({ notes });
         setTab("Memory");
       },
@@ -881,26 +1159,37 @@ function App() {
       value: item.title,
       save: async (title) => {
         await api("rename", { id: item.id, title });
-        setHistory((h) => h.map((it) => (it.id === item.id ? { ...it, title } : it)));
+        setHistory((h) =>
+          h.map((it) => (it.id === item.id ? { ...it, title } : it)),
+        );
         if (current.id === item.id) setCurrent((c) => ({ ...c, title }));
       },
     });
   }
   function archive(item) {
     setArchived(
-      archived.includes(item.id) ? archived.filter((id) => id !== item.id) : [item.id, ...archived],
+      archived.includes(item.id)
+        ? archived.filter((id) => id !== item.id)
+        : [item.id, ...archived],
     );
     if (item.id === current.id) fresh();
   }
   function pin(item) {
-    setPins(pins.includes(item.id) ? pins.filter((id) => id !== item.id) : [item.id, ...pins]);
+    setPins(
+      pins.includes(item.id)
+        ? pins.filter((id) => id !== item.id)
+        : [item.id, ...pins],
+    );
   }
   async function exportChat() {
     const markdown = [
       "# " + current.title,
       ...current.rows
         .filter((r) => ["user", "assistant"].includes(r.role) && r.body)
-        .map((r) => `## ${r.role === "user" ? "You" : r.model || "Assistant"}\n\n${r.body}`),
+        .map(
+          (r) =>
+            `## ${r.role === "user" ? "You" : r.model || "Assistant"}\n\n${r.body}`,
+        ),
     ].join("\n\n");
     try {
       if (await api("export", { markdown })) toastMsg("Markdown exported");
@@ -926,15 +1215,19 @@ function App() {
     }
   }
   async function attach(list) {
-    if(attachmentJob.current)return toastMsg('Wait for the current document to finish.');
-    const token=attachmentJob.current={};
-    const progress=value=>{if(attachmentJob.current===token)setReading(value);};
+    if (attachmentJob.current)
+      return toastMsg("Wait for the current document to finish.");
+    const token = (attachmentJob.current = {});
+    const progress = (value) => {
+      if (attachmentJob.current === token) setReading(value);
+    };
     try {
       const added = [];
       for (const file of list) {
-        if(attachmentJob.current!==token)return;
+        if (attachmentJob.current !== token) return;
         progress(file.name);
-        if (files.length + added.length >= 12) throw Error('Attach up to 12 files per message');
+        if (files.length + added.length >= 12)
+          throw Error("Attach up to 12 files per message");
         if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
           if (file.size > 5 * 1024 * 1024) throw Error("Image limit is 5 MiB");
           const data = await new Promise((resolve, reject) => {
@@ -943,58 +1236,116 @@ function App() {
             r.onerror = reject;
             r.readAsDataURL(file);
           });
-          added.push({ name: file.name, image: { type: "image", mimeType: file.type, data } });
+          added.push({
+            name: file.name,
+            image: { type: "image", mimeType: file.type, data },
+          });
         } else {
-          added.push(await documentFile(file,progress));
+          added.push(await documentFile(file, progress));
         }
       }
-      if(attachmentJob.current===token)setFiles(prev => [...prev, ...added]);
+      if (attachmentJob.current === token)
+        setFiles((prev) => [...prev, ...added]);
     } catch (e) {
-      if(attachmentJob.current===token)fail(e);
-    } finally {if(attachmentJob.current===token){attachmentJob.current=null;setReading('');}}
+      if (attachmentJob.current === token) fail(e);
+    } finally {
+      if (attachmentJob.current === token) {
+        attachmentJob.current = null;
+        setReading("");
+      }
+    }
   }
-  async function send({ compact = false, queued, using, session, where, force = false } = {}) {
-    if(attachmentJob.current&&!queued)return toastMsg('Reading document…');
-    if (!queued && !compact && /^\/(supergoal|goal|explore)(\s|$)/i.test(text.trim())) {
+  async function send({
+    compact = false,
+    queued,
+    using,
+    session,
+    where,
+    force = false,
+  } = {}) {
+    if (attachmentJob.current && !queued) return toastMsg("Reading document…");
+    if (
+      !queued &&
+      !compact &&
+      /^\/(supergoal|goal|explore)(\s|$)/i.test(text.trim())
+    ) {
       const m = text.trim().match(/^\/(supergoal|goal|explore)\s*([\s\S]*)$/i);
-      show(m[1].toLowerCase() === "explore" ? "explore" : "supergoal", { goal: m[2].trim(), kind: m[1].toLowerCase() });
+      show(m[1].toLowerCase() === "explore" ? "explore" : "supergoal", {
+        goal: m[2].trim(),
+        kind: m[1].toLowerCase(),
+      });
       return;
     }
     const base = session || current,
       dir = where || cwd,
-      proj = where && where !== cwd ? read("project:" + backend + ":" + where, newProject) : project;
+      proj =
+        where && where !== cwd
+          ? read("project:" + backend + ":" + where, newProject)
+          : project;
     const chosen = using ? info.models.find((m) => m.key === using) : model;
     const attached = queued ? [] : files;
-    if (busy && (compact || (!(queued || text).trim() && !attached.length))) return;
+    if (busy && (compact || (!(queued || text).trim() && !attached.length)))
+      return;
     if (!chosen) {
       show(info.models.length ? "models" : "settings");
       return;
     }
     const message = queued || text;
     if (!compact && !message.trim() && !attached.length) return;
-    const images = compact ? [] : attached.filter((f) => f.image).map((f) => f.image);
-    if (attached.length > 12 || images.reduce((n,i) => n + i.data.length, 0) > 20000000)
-      return toastMsg('Limit: 12 files and 15 MB of images per message. Remove some or send in batches.');
+    const images = compact
+      ? []
+      : attached.filter((f) => f.image).map((f) => f.image);
+    if (
+      attached.length > 12 ||
+      images.reduce((n, i) => n + i.data.length, 0) > 20000000
+    )
+      return toastMsg(
+        "Limit: 12 files and 15 MB of images per message. Remove some or send in batches.",
+      );
     if (images.length && !chosen.vision) {
-      toastMsg(chosen.cli ? "Save the image in the project and mention its path — CLI models read files." : "Choose a vision model or remove the image.");
+      toastMsg(
+        chosen.cli
+          ? "Save the image in the project and mention its path — CLI models read files."
+          : "Choose a vision model or remove the image.",
+      );
       return;
     }
     let prompt;
-    try{prompt=attachmentPrompt(message,attached,chosen);}catch(e){return toastMsg(e.message);}
+    try {
+      prompt = attachmentPrompt(message, attached, chosen);
+    } catch (e) {
+      return toastMsg(e.message);
+    }
     if (!compact && prompt.length > 350000) {
       toastMsg("Attachments and message exceed 350,000 characters.");
       return;
     }
-    const effort = effortFor(chosen, level, message, base.rows, attached.length);
+    const effort = effortFor(
+      chosen,
+      level,
+      message,
+      base.rows,
+      attached.length,
+    );
     const opts = {
       id: base.id,
       cwd: dir,
       mode,
       model: chosen.key,
-      level: effort, adaptive: level === 'auto', lean:prefs.lean!==false, optimize: prefs.optimize !== false,
+      level: effort,
+      adaptive: level === "auto",
+      lean: prefs.lean !== false,
+      optimize: prefs.optimize !== false,
       ask: prefs.ask === true,
       orchestration: !where && orchestration && !chosen.cli,
-      supervisor: !where && !compact && canSupervise && !chosen.cli && chosen.key !== supervisor?.key ? supervisor?.key : undefined,
+      supervisor:
+        !where &&
+        !compact &&
+        canSupervise &&
+        !chosen.cli &&
+        chosen.key !== supervisor?.key
+          ? supervisor?.key
+          : undefined,
       agents: proj.agents,
       prompt,
       images,
@@ -1017,7 +1368,10 @@ function App() {
       }
       return;
     }
-    requestId.current++;follow.current=true;setFind(null);setError('');
+    requestId.current++;
+    follow.current = true;
+    setFind(null);
+    setError("");
     if (!compact && !queued) {
       updateDraft("");
       setFiles([]);
@@ -1031,16 +1385,21 @@ function App() {
     });
   }
   const claudeChoice =
-    info?.models.find((m) => m.key === "claude-code/opus") || info?.models.find((m) => m.provider === "claude-code");
+    info?.models.find((m) => m.key === "claude-code/opus") ||
+    info?.models.find((m) => m.provider === "claude-code");
   const geminiChoice =
     info?.models.find((m) => m.key === "antigravity/gemini-4-neon-high") ||
-    info?.models.find((m) => m.provider === "antigravity" && /gemini/i.test(m.id));
+    info?.models.find(
+      (m) => m.provider === "antigravity" && /gemini/i.test(m.id),
+    );
   const lastRow = current.rows.at(-1);
   const interrupted =
     !busy &&
     !!current.id &&
     !!lastRow &&
-    (lastRow.role === "user" || lastRow.role === "toolResult" || (lastRow.role === "assistant" && !!lastRow.error));
+    (lastRow.role === "user" ||
+      lastRow.role === "toolResult" ||
+      (lastRow.role === "assistant" && !!lastRow.error));
   function resume(using) {
     if (busy) return;
     if (!current.id) {
@@ -1048,13 +1407,22 @@ function App() {
       return;
     }
     if (using) selectModel(using);
-    send({ queued: continuePrompt(lastRow?.role === "assistant" ? lastRow.error : ""), using: using || selected });
+    send({
+      queued: continuePrompt(
+        lastRow?.role === "assistant" ? lastRow.error : "",
+      ),
+      using: using || selected,
+    });
   }
   async function continueSession(item, using) {
     try {
       const loaded = await api("load", { id: item.id });
       resetView(loaded, loaded.cwd);
-      const key = using || (info.models.some((m) => m.key === loaded.model) ? loaded.model : selected);
+      const key =
+        using ||
+        (info.models.some((m) => m.key === loaded.model)
+          ? loaded.model
+          : selected);
       if (key) selectModel(key);
       const last = loaded.rows.at(-1);
       send({
@@ -1070,8 +1438,14 @@ function App() {
   const continueBar = interrupted && (
     <div className="resumeBar">
       <span>
-        <b>{lastRow.error ? "The last turn didn’t finish" : "Waiting for a reply"}</b>
-        {lastRow.error ? lastRow.error.slice(0, 160) : "Pick up from the last message with any model."}
+        <b>
+          {lastRow.error
+            ? "The last turn didn’t finish"
+            : "Waiting for a reply"}
+        </b>
+        {lastRow.error
+          ? lastRow.error.slice(0, 160)
+          : "Pick up from the last message with any model."}
       </span>
       {model && (
         <button className="primary" onClick={() => resume()}>
@@ -1079,12 +1453,20 @@ function App() {
         </button>
       )}
       {claudeChoice && claudeChoice.key !== selected && (
-        <button className="vendorBtn claude" onClick={() => resume(claudeChoice.key)} title={claudeChoice.name}>
+        <button
+          className="vendorBtn claude"
+          onClick={() => resume(claudeChoice.key)}
+          title={claudeChoice.name}
+        >
           Continue with Claude
         </button>
       )}
       {geminiChoice && geminiChoice.key !== selected && (
-        <button className="vendorBtn gemini" onClick={() => resume(geminiChoice.key)} title={geminiChoice.name}>
+        <button
+          className="vendorBtn gemini"
+          onClick={() => resume(geminiChoice.key)}
+          title={geminiChoice.name}
+        >
           Continue with Gemini
         </button>
       )}
@@ -1108,15 +1490,23 @@ function App() {
             ["Rename session", Pencil, () => rename(current)],
             ["Branch session", GitFork, () => fork()],
             ["Export Markdown", FileDown, exportChat],
-            ["Compact conversation · makes a model call", Layers3, () => show("compact")],
+            [
+              "Compact conversation · makes a model call",
+              Layers3,
+              () => show("compact"),
+            ],
           ]
         : []),
     ].map(([label, icon, action, hint]) => ({ label, icon, action, hint }));
   }
   useEffect(() => {
     const key = (e) => {
-      if(e.target.closest?.('.xterm')&&!((e.ctrlKey||e.metaKey)&&['`',','].includes(e.key)))return;
-      if (document.querySelector('.imageViewer[open]')) return;
+      if (
+        e.target.closest?.(".xterm") &&
+        !((e.ctrlKey || e.metaKey) && ["`", ","].includes(e.key))
+      )
+        return;
+      if (document.querySelector(".imageViewer[open]")) return;
       if (e.key === "Escape" && !modal && !approvals.length) {
         if (slash.length) updateDraft("");
         else if (find !== null) setFind(null);
@@ -1125,18 +1515,24 @@ function App() {
         else input.current?.focus();
         return;
       }
-      if (!(e.ctrlKey || e.metaKey) || modal || approvals.length || connection !== "ready") return;
+      if (
+        !(e.ctrlKey || e.metaKey) ||
+        modal ||
+        approvals.length ||
+        connection !== "ready"
+      )
+        return;
       const fn = {
-        k:()=>show('search'),
-        '`':()=>dock==='terminal'?setDock(''):openDock('terminal'),
+        k: () => show("search"),
+        "`": () => (dock === "terminal" ? setDock("") : openDock("terminal")),
         n: () => fresh(),
         b: () => setSidebar(!sidebar),
-        ',':()=>show('settings'),
+        ",": () => show("settings"),
         f: () => !welcome && setFind(""),
         "/": () => show("keys"),
         l: () => input.current?.focus(),
-        o:()=>show('folders'),
-        m:()=>show('models'),
+        o: () => show("folders"),
+        m: () => show("models"),
       }[e.key.toLowerCase()];
       if (fn) {
         e.preventDefault();
@@ -1146,21 +1542,26 @@ function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const runningModel = info?.models.find(m => m.key === active?.opts.model) || model;
+  const runningModel =
+    info?.models.find((m) => m.key === active?.opts.model) || model;
   // Release 100% of the shared GPU while any local model, supervisor, or team worker runs.
   const reduceForLocal = prefs.reduce || hasLocalGpuJob(jobs.all);
   const liveBg = prefs.live !== false;
   const scenerySleep = liveBg ? manualHibernating : hibernating;
   useEffect(() => {
-    window.desktop?.call("liveBackground", { on: liveBg && !scenerySleep && !reduceForLocal }).catch(() => {});
+    window.desktop
+      ?.call("liveBackground", {
+        on: liveBg && !scenerySleep && !reduceForLocal,
+      })
+      .catch(() => {});
   }, [liveBg, scenerySleep, reduceForLocal]);
   const usage = contextUsage(current, runningModel, busy);
   useEffect(() => {
-    document.documentElement.dataset.scene = prefs.scene || 'studio';
+    document.documentElement.dataset.scene = prefs.scene || "studio";
     document.documentElement.dataset.still = String(!!prefs.reduce);
   }, [prefs.scene, prefs.reduce]);
   useEffect(() => {
-    api('backgroundMode', {enabled: !!prefs.backgroundMode}).catch(() => {});
+    api("backgroundMode", { enabled: !!prefs.backgroundMode }).catch(() => {});
   }, [prefs.backgroundMode]);
   const totals = useMemo(() => usageTotals(current.rows), [current.rows]);
   const scrolled = (e) => {
@@ -1169,27 +1570,42 @@ function App() {
     setAtBottom(follow.current);
   };
   const filtered = history.filter(
-    (item) => archived.includes(item.id) === showArchived && (!filter || item.cwd === cwd),
+    (item) =>
+      archived.includes(item.id) === showArchived &&
+      (!filter || item.cwd === cwd),
   );
   const recent = filtered.filter((item) => !pins.includes(item.id)),
     pinned = filtered.filter((item) => pins.includes(item.id));
   function sessionRow(item) {
     return (
-      <div key={item.id} className={"session " + (current.id === item.id ? "selected" : "")}>
-        <button onClick={() => open(item)} onPointerEnter={() => prefetch(item)} title={item.title + "\n" + item.cwd}>
+      <div
+        key={item.id}
+        className={"session " + (current.id === item.id ? "selected" : "")}
+      >
+        <button
+          onClick={() => open(item)}
+          onPointerEnter={() => prefetch(item)}
+          title={item.title + "\n" + item.cwd}
+        >
           {(jobs.lookup(item.id) || cooling[item.id]) && (
-            <span className="sessionDot" data-state={jobs.lookup(item.id) ? "running" : "cooling"} aria-hidden="true" />
+            <span
+              className="sessionDot"
+              data-state={jobs.lookup(item.id) ? "running" : "cooling"}
+              aria-hidden="true"
+            />
           )}
           <span className="ellipsis">{item.title}</span>
           {item.stalled ? (
-            <small className="stall">{item.stalled.error ? "stopped" : "waiting"}</small>
+            <small className="stall">
+              {item.stalled.error ? "stopped" : "waiting"}
+            </small>
           ) : (
             <small>{relative(item.modified)}</small>
           )}
         </button>
         <IconButton
           disabled={!!jobs.lookup(item.id)}
-          label={'Options for '+item.title}
+          label={"Options for " + item.title}
           onClick={() => show("session", { item })}
         >
           <Ellipsis />
@@ -1197,7 +1613,9 @@ function App() {
       </div>
     );
   }
-  const activeLevel = model?.reasoning && level === 'auto' ? 'auto' : effortFor(model, level);
+  const activeLevel =
+    model?.reasoning && level === "auto" ? "auto" : effortFor(model, level);
+  // biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
   function dialog() {
     if (!modal) return null;
     const item = modal.item || current;
@@ -1223,7 +1641,8 @@ function App() {
               "New session": "Ctrl N",
               "Choose folder": "Ctrl O",
               "Choose model": "Ctrl M",
-              'Toggle sidebar': 'Ctrl B','Terminal':'Ctrl `',
+              "Toggle sidebar": "Ctrl B",
+              Terminal: "Ctrl `",
               "Find messages": "Ctrl F",
               "Focus composer": "Ctrl L",
               Settings: "Ctrl ,",
@@ -1255,36 +1674,78 @@ function App() {
           ],
           "Search sessions, folders and actions…",
         );
-      case 'supervisor':
-        return pick('Supervisor · choose a stronger model', [
-          ...(supervisor ? [{ label: 'Turn off Supervisor', icon: Brain, action: () => setTeam('') }] : []),
-          ...info.models.filter(m => m.key !== selected).map(m => ({
-            id: m.key, label: m.variants ? `${pretty(m)} · ${m.id.split('-').at(-1)}` : pretty(m), icon: m.cli ? Sparkles : Brain,
-            sub: m.cli
-              ? `${m.provider === 'claude-code' ? 'Claude plan via Claude Code' : 'Google AI plan via Antigravity'} · receives chat, notes & tool output on request`
-              : `${m.provider} · receives chat, notes & tool output on request`,
-            keywords: `${m.key} ${m.provider}${m.cli ? ' subscription claude gemini' : ''}`,
-            action: () => { setTeam(m.key); toastMsg(`Supervisor: ${pretty(m)} · advice only`); },
-          })),
-          { label: 'Connect another model', sub: 'Choose any connected Pi or subscription CLI model different from the worker.', icon: Plus, action: () => show('settings') },
-        ], 'Search models · text context only', supervisor?.key);
-      case 'vision':
+      case "supervisor":
+        return pick(
+          "Supervisor · choose a stronger model",
+          [
+            ...(supervisor
+              ? [
+                  {
+                    label: "Turn off Supervisor",
+                    icon: Brain,
+                    action: () => setTeam(""),
+                  },
+                ]
+              : []),
+            ...info.models
+              .filter((m) => m.key !== selected)
+              .map((m) => ({
+                id: m.key,
+                label: m.variants
+                  ? `${pretty(m)} · ${m.id.split("-").at(-1)}`
+                  : pretty(m),
+                icon: m.cli ? Sparkles : Brain,
+                sub: m.cli
+                  ? `${m.provider === "claude-code" ? "Claude plan via Claude Code" : "Google AI plan via Antigravity"} · receives chat, notes & tool output on request`
+                  : `${m.provider} · receives chat, notes & tool output on request`,
+                keywords: `${m.key} ${m.provider}${m.cli ? " subscription claude gemini" : ""}`,
+                action: () => {
+                  setTeam(m.key);
+                  toastMsg(`Supervisor: ${pretty(m)} · advice only`);
+                },
+              })),
+            {
+              label: "Connect another model",
+              sub: "Choose any connected Pi or subscription CLI model different from the worker.",
+              icon: Plus,
+              action: () => show("settings"),
+            },
+          ],
+          "Search models · text context only",
+          supervisor?.key,
+        );
+      case "vision":
       case "models":
         return pick(
-          modal.type === 'vision' ? 'Choose a vision model' : 'Choose model',
+          modal.type === "vision" ? "Choose a vision model" : "Choose model",
           [
-            ...rankedModels(info.models.filter(m => modal.type !== 'vision' || m.vision), selected, modelStats()).map(({m,section}) => ({
+            ...rankedModels(
+              info.models.filter((m) => modal.type !== "vision" || m.vision),
+              selected,
+              modelStats(),
+            ).map(({ m, section }) => ({
               section,
               id: m.key,
               label: pretty(m),
               sub: m.cli
                 ? `${m.provider === "claude-code" ? "Claude plan via Claude Code" : "Google AI plan via Antigravity"} · ${number(m.window)} context · continues any session`
                 : `${m.provider} · ${number(m.window)} context${m.vision ? " · vision" : ""}`,
-              keywords: [m.id,m.provider,...Object.values(m.variants || {}),m.cli ? 'subscription' : ''].join(' '),
+              keywords: [
+                m.id,
+                m.provider,
+                ...Object.values(m.variants || {}),
+                m.cli ? "subscription" : "",
+              ].join(" "),
               icon: m.cli ? Sparkles : Cpu,
               action: () => selectModel(m.key),
             })),
-            { label:'Connect a model', sub:'ChatGPT, API key or local server', icon:Plus, action:()=>show('settings'), section:'Connections' },
+            {
+              label: "Connect a model",
+              sub: "ChatGPT, API key or local server",
+              icon: Plus,
+              action: () => show("settings"),
+              section: "Connections",
+            },
           ],
           "Search models and providers…",
           selected,
@@ -1308,8 +1769,15 @@ function App() {
       case "level":
         return pick(
           "Reasoning effort",
-          ['auto', ...model.levels].map((v) => ({
-            label: v === 'auto' ? (model.cli ? 'Auto · choose once per turn' : 'Auto · adapt to task and recent failures') : model.id === 'qwen4-gufo' && v === 'minimal' ? 'Minimal · Low thinking, greedy decoding' : v[0].toUpperCase() + v.slice(1),
+          ["auto", ...model.levels].map((v) => ({
+            label:
+              v === "auto"
+                ? model.cli
+                  ? "Auto · choose once per turn"
+                  : "Auto · adapt to task and recent failures"
+                : model.id === "qwen4-gufo" && v === "minimal"
+                  ? "Minimal · Low thinking, greedy decoding"
+                  : v[0].toUpperCase() + v.slice(1),
             icon: Brain,
             id: v,
             action: () => {
@@ -1326,19 +1794,27 @@ function App() {
           <SupergoalDialog
             initial={modal.goal ?? text.trim()}
             initialPersistent={modal === "explore" || modal?.kind === "explore"}
-            effort={level} supervisor={supervisor?.key}
-            occupied={supergoals.goals.some(g => g.id && g.id === current.id && g.state !== 'done')}
+            effort={level}
+            supervisor={supervisor?.key}
+            occupied={supergoals.goals.some(
+              (g) => g.id && g.id === current.id && g.state !== "done",
+            )}
             models={info.models}
             selected={selected}
             orchestration={orchestration}
             agents={project.agents}
             ask={prefs.ask === true}
             cwd={current.cwd || cwd}
-            session={current.id ? { id: current.id, title: current.title, cwd: current.cwd } : null}
+            session={
+              current.id
+                ? { id: current.id, title: current.title, cwd: current.cwd }
+                : null
+            }
             close={close}
             start={(config) => {
               supergoals.start(config);
-              if (modal.goal != null || text.trim() === config.goal) updateDraft("");
+              if (modal.goal != null || text.trim() === config.goal)
+                updateDraft("");
               toastMsg("Supergoal started · " + config.goal.slice(0, 50));
             }}
           />
@@ -1347,21 +1823,36 @@ function App() {
         return pick(
           "Switch project",
           [
-            { label: "Choose folder…", icon: FolderOpen, action: pickFolder, hint: "Browse" },
+            {
+              label: "Choose folder…",
+              icon: FolderOpen,
+              action: pickFolder,
+              hint: "Browse",
+            },
             {
               label: "Enter a folder path",
-              sub: backend === "wsl" ? "Use a Linux path such as /home/user/code" : "Use an absolute path",
+              sub:
+                backend === "wsl"
+                  ? "Use a Linux path such as /home/user/code"
+                  : "Use an absolute path",
               icon: TerminalSquare,
               action: () =>
-                show("edit", { title: "Open project", limit: 1024, value: cwd, save: chooseFolder }),
+                show("edit", {
+                  title: "Open project",
+                  limit: 1024,
+                  value: cwd,
+                  save: chooseFolder,
+                }),
             },
-            ...[...new Set([cwd, info.base, ...history.map((i) => i.cwd)])].map((p) => ({
-              id: p,
-              label: baseName(p),
-              sub: p,
-              icon: Folder,
-              action: () => chooseFolder(p).catch(fail),
-            })),
+            ...[...new Set([cwd, info.base, ...history.map((i) => i.cwd)])].map(
+              (p) => ({
+                id: p,
+                label: baseName(p),
+                sub: p,
+                icon: Folder,
+                action: () => chooseFolder(p).catch(fail),
+              }),
+            ),
           ],
           "Search projects…",
           cwd,
@@ -1369,17 +1860,35 @@ function App() {
       case "session":
         return pick(item.title, [
           { label: "Rename", icon: Pencil, action: () => rename(item) },
-          { label: pins.includes(item.id) ? "Unpin" : "Pin session", icon: Pin, action: () => pin(item) },
           {
-            label: archived.includes(item.id) ? "Restore session" : "Archive session",
+            label: pins.includes(item.id) ? "Unpin" : "Pin session",
+            icon: Pin,
+            action: () => pin(item),
+          },
+          {
+            label: archived.includes(item.id)
+              ? "Restore session"
+              : "Archive session",
             icon: Archive,
             action: () => archive(item),
           },
           ...(item.id === current.id
             ? [
-                { label: "Branch session", icon: GitFork, action: () => fork() },
-                { label: "Export Markdown", icon: FileDown, action: exportChat },
-                { label: "Compact context", icon: Layers3, action: () => show("compact") },
+                {
+                  label: "Branch session",
+                  icon: GitFork,
+                  action: () => fork(),
+                },
+                {
+                  label: "Export Markdown",
+                  icon: FileDown,
+                  action: exportChat,
+                },
+                {
+                  label: "Compact context",
+                  icon: Layers3,
+                  action: () => show("compact"),
+                },
               ]
             : []),
         ]);
@@ -1387,8 +1896,8 @@ function App() {
         return (
           <Dialog title="Compact conversation?" close={close}>
             <p>
-              Pi will use the selected model to summarize older messages. This makes a model request. The
-              original session history stays on disk.
+              Pi will use the selected model to summarize older messages. This
+              makes a model request. The original session history stays on disk.
             </p>
             <button
               className="primary"
@@ -1445,7 +1954,9 @@ function App() {
                   {p.custom && (
                     <IconButton
                       label="Remove template"
-                      onClick={() => setTemplates(templates.filter((_, j) => j !== i))}
+                      onClick={() =>
+                        setTemplates(templates.filter((_, j) => j !== i))
+                      }
                     >
                       <Trash2 />
                     </IconButton>
@@ -1472,7 +1983,20 @@ function App() {
       case "settings":
         return (
           <SettingsView
-            {...{ prefs, change, system, backend, connect, info, close, onModels, auth, signIn, busy, login }}
+            {...{
+              prefs,
+              change,
+              system,
+              backend,
+              connect,
+              info,
+              close,
+              onModels,
+              auth,
+              signIn,
+              busy,
+              login,
+            }}
             initial={modal.page}
           />
         );
@@ -1480,10 +2004,25 @@ function App() {
   }
   const approval = approvals[0];
   const instruments = [
-    ["Terminal", TerminalSquare, () => openDock("terminal"), info?.wsl ? "wsl shell" : "shell"],
+    [
+      "Terminal",
+      TerminalSquare,
+      () => openDock("terminal"),
+      info?.wsl ? "wsl shell" : "shell",
+    ],
     ["Browser", Globe, () => openDock("browser"), "preview · capture"],
-    ["Memory", Brain, () => setTab("Memory"), project.useMemory ? "automatic" : "off"],
-    ["Connections", Blocks, () => show("connections"), "google · lectures · apps"],
+    [
+      "Memory",
+      Brain,
+      () => setTab("Memory"),
+      project.useMemory ? "automatic" : "off",
+    ],
+    [
+      "Connections",
+      Blocks,
+      () => show("connections"),
+      "google · lectures · apps",
+    ],
     [
       "Orchestrate",
       Workflow,
@@ -1493,16 +2032,26 @@ function App() {
       },
       orchestration ? "on" : "off",
     ],
-    ['Supervisor', Brain, chooseSupervisor, supervisor ? pretty(supervisor) : 'off'],
+    [
+      "Supervisor",
+      Brain,
+      chooseSupervisor,
+      supervisor ? pretty(supervisor) : "off",
+    ],
     ["Search", Search, () => show("search"), "by meaning"],
   ];
   if (connection !== "ready")
     return (
       <main className="splash">
         <div className="drag" />
-        <div className="signature"><Mark/><b>UAD</b></div>
+        <div className="signature">
+          <Mark />
+          <b>UAD</b>
+        </div>
         {connection === "starting" ? (
-          <div className="busy">Opening {backend === "wsl" ? "WSL" : "local"} workspace…</div>
+          <div className="busy">
+            Opening {backend === "wsl" ? "WSL" : "local"} workspace…
+          </div>
         ) : (
           <>
             <p className="warning">{problem}</p>
@@ -1511,7 +2060,10 @@ function App() {
                 Try again
               </button>
               {system.windows && (
-                <button className="secondary" onClick={() => connect(backend === "wsl" ? "native" : "wsl")}>
+                <button
+                  className="secondary"
+                  onClick={() => connect(backend === "wsl" ? "native" : "wsl")}
+                >
                   Switch to {backend === "wsl" ? "Windows" : "WSL"}
                 </button>
               )}
@@ -1523,30 +2075,74 @@ function App() {
   return (
     <div
       className={
-        "app " + (prefs.serif ? "serif " : "") + (prefs.reduce ? "reduce " : "") + (tab ? "withPanel" : "")
+        "app " +
+        (prefs.serif ? "serif " : "") +
+        (prefs.reduce ? "reduce " : "") +
+        (tab ? "withPanel" : "")
       }
       data-local-gpu={reduceForLocal && !prefs.reduce ? "1" : undefined}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!modal && e.dataTransfer?.files?.length) attach([...e.dataTransfer.files]);
+        if (!modal && e.dataTransfer?.files?.length)
+          attach([...e.dataTransfer.files]);
       }}
     >
-      {!struck && !scenery && <Strike onDone={() => { persist('struck2', true); setStruck(true); }} />}
-      {scenery ? <>
-        <Landscape scene={prefs.scene} quality={prefs.quality} still={prefs.reduce}
-          sleeping={scenerySleep} live={liveBg} welcome={welcome} cinema={cinema}
-          dark={dark} chatOpacity={prefs.chatOpacity ?? 86} speed={prefs.animSpeed ?? 1}
-          local={reduceForLocal && !prefs.reduce} paused={pausedScene} onFallback={setSceneFallback}/>
-      </> : <div className="ground"/>}
+      {!struck && !scenery && (
+        <Strike
+          onDone={() => {
+            persist("struck2", true);
+            setStruck(true);
+          }}
+        />
+      )}
+      {scenery ? (
+        <>
+          <Landscape
+            scene={prefs.scene}
+            quality={prefs.quality}
+            still={prefs.reduce}
+            sleeping={scenerySleep}
+            live={liveBg}
+            welcome={welcome}
+            cinema={cinema}
+            dark={dark}
+            chatOpacity={prefs.chatOpacity ?? 86}
+            speed={prefs.animSpeed ?? 1}
+            local={reduceForLocal && !prefs.reduce}
+            paused={pausedScene}
+            onFallback={setSceneFallback}
+          />
+        </>
+      ) : (
+        <div className="ground" />
+      )}
       {sidebar && (
         <nav className="sidebar" data-glass="58">
           <header className="drag">
-            <span className="wordmark"><Mark/>UAD</span>
-            {staged && <button className="secondary updateNow" title={"Close UAD, install " + staged.version + " and reopen it. Your sessions are kept."}
-              onClick={() => api('updateNow').catch(e => toastMsg(e.message))}>
-              Update {staged.version}</button>}
-            <IconButton label="Hide sidebar · Ctrl+B" onClick={() => setSidebar(false)}>
+            <span className="wordmark">
+              <Mark />
+              UAD
+            </span>
+            {staged && (
+              <button
+                className="secondary updateNow"
+                title={
+                  "Close UAD, install " +
+                  staged.version +
+                  " and reopen it. Your sessions are kept."
+                }
+                onClick={() =>
+                  api("updateNow").catch((e) => toastMsg(e.message))
+                }
+              >
+                Update {staged.version}
+              </button>
+            )}
+            <IconButton
+              label="Hide sidebar · Ctrl+B"
+              onClick={() => setSidebar(false)}
+            >
               <PanelLeft />
             </IconButton>
           </header>
@@ -1555,7 +2151,7 @@ function App() {
               <Plus />
               New session <kbd>Ctrl N</kbd>
             </button>
-            <button onClick={()=>show('search')}>
+            <button onClick={() => show("search")}>
               <Search />
               Search <kbd>Ctrl K</kbd>
             </button>
@@ -1576,7 +2172,7 @@ function App() {
             <Activity
               jobs={jobs.all}
               viewing={active?.runId}
-              open={j=>open({id:j.runId})}
+              open={(j) => open({ id: j.runId })}
               stop={(j) => jobs.stop(j)}
             />
             {pinned.length > 0 && (
@@ -1589,7 +2185,11 @@ function App() {
               </>
             )}
             <div className="sectionLabel">
-              {showArchived ? "Archived" : filter ? "This folder" : "Recent sessions"}
+              {showArchived
+                ? "Archived"
+                : filter
+                  ? "This folder"
+                  : "Recent sessions"}
               <div className="grow" />
               <IconButton
                 label={filter ? "Show all folders" : "Filter to this folder"}
@@ -1604,7 +2204,9 @@ function App() {
             {recent.map(sessionRow)}
             {!filtered.length && (
               <div className="noSessions">
-                {showArchived ? "Your archive is empty." : "Your conversations will appear here."}
+                {showArchived
+                  ? "Your archive is empty."
+                  : "Your conversations will appear here."}
               </div>
             )}
           </div>
@@ -1613,12 +2215,15 @@ function App() {
               {showArchived ? <ArchiveRestore /> : <Archive />}
               {showArchived ? "Back to sessions" : "Archive"}
             </button>
-            <button onClick={()=>show('settings',{page:'Workspace'})}>
+            <button onClick={() => show("settings", { page: "Workspace" })}>
               <Settings />
               Settings <kbd>Ctrl ,</kbd>
             </button>
           </div>
-          <button className="engine" onClick={() => show("settings", { page: "Workspace" })}>
+          <button
+            className="engine"
+            onClick={() => show("settings", { page: "Workspace" })}
+          >
             <span className="dot" />
             <span>
               {info.wsl ? "WSL · " + info.wsl : "Local engine"}
@@ -1640,7 +2245,11 @@ function App() {
               </IconButton>
             </>
           )}
-          <button className="folder" title={cwd} onClick={()=>show('folders')}>
+          <button
+            className="folder"
+            title={cwd}
+            onClick={() => show("folders")}
+          >
             <FolderOpen />
             <span className="ellipsis">{baseName(cwd)}</span>
             <ChevronDown />
@@ -1650,7 +2259,11 @@ function App() {
             <span className="ellipsis">{current.title}</span>
           </span>
           {current.id && (
-            <IconButton label="Session options" disabled={busy} onClick={() => show("session")}>
+            <IconButton
+              label="Session options"
+              disabled={busy}
+              onClick={() => show("session")}
+            >
               <Ellipsis />
             </IconButton>
           )}
@@ -1663,7 +2276,17 @@ function App() {
                 : "Full access: the agent acts without asking. Click to require approvals."
             }
             aria-pressed={!!prefs.ask}
-            onClick={()=>{const ask=!prefs.ask;change({ask});api('guard',{ask}).catch(fail);jobs.updateQueued(o=>({...o,ask}),true);toastMsg(ask?'Approvals on for new tool calls. Already running commands and CLI turns continue.':'Full access · commands and edits run as your user.');}}
+            onClick={() => {
+              const ask = !prefs.ask;
+              change({ ask });
+              api("guard", { ask }).catch(fail);
+              jobs.updateQueued((o) => ({ ...o, ask }), true);
+              toastMsg(
+                ask
+                  ? "Approvals on for new tool calls. Already running commands and CLI turns continue."
+                  : "Full access · commands and edits run as your user.",
+              );
+            }}
           >
             <Iris closed={prefs.ask} />
             <span>{prefs.ask ? "Approvals" : "Full access"}</span>
@@ -1684,20 +2307,41 @@ function App() {
             }}
           >
             <Workflow />
-            <span>Orchestrate</span><i className="modeLight"/>
+            <span>Orchestrate</span>
+            <i className="modeLight" />
           </button>
-          <button className={'chip ' + (supervisor ? 'on' : '')}
-            disabled={busy || !canSupervise} aria-label="Supervisor" aria-pressed={!!supervisor}
-            title={!canSupervise ? 'Supervisor requires a Pi worker in Plan or Code' : supervisor
-              ? `Supervisor: ${supervisor.key} · change model or turn off`
-              : 'Let the worker ask a stronger model for advice using the current text context'}
-            onClick={chooseSupervisor}>
-            <Brain /><span>Supervisor</span><i className="modeLight"/>
+          <button
+            className={"chip " + (supervisor ? "on" : "")}
+            disabled={busy || !canSupervise}
+            aria-label="Supervisor"
+            aria-pressed={!!supervisor}
+            title={
+              !canSupervise
+                ? "Supervisor requires a Pi worker in Plan or Code"
+                : supervisor
+                  ? `Supervisor: ${supervisor.key} · change model or turn off`
+                  : "Let the worker ask a stronger model for advice using the current text context"
+            }
+            onClick={chooseSupervisor}
+          >
+            <Brain />
+            <span>Supervisor</span>
+            <i className="modeLight" />
           </button>
-          <IconButton label="Terminal" onClick={() => (dock === "terminal" ? setDock("") : openDock("terminal"))}>
+          <IconButton
+            label="Terminal"
+            onClick={() =>
+              dock === "terminal" ? setDock("") : openDock("terminal")
+            }
+          >
             <TerminalSquare className={dock === "terminal" ? "accent" : ""} />
           </IconButton>
-          <IconButton label="Browser" onClick={() => (dock === "browser" ? setDock("") : openDock("browser"))}>
+          <IconButton
+            label="Browser"
+            onClick={() =>
+              dock === "browser" ? setDock("") : openDock("browser")
+            }
+          >
             <Globe className={dock === "browser" ? "accent" : ""} />
           </IconButton>
           <button
@@ -1709,14 +2353,38 @@ function App() {
             <span>Agents</span>
             {project.agents.length > 0 && <b>{project.agents.length}</b>}
           </button>
-          {!welcome && <IconButton label={prefs.wideChat ? 'Standard conversation width' : 'Widen conversation'} aria-pressed={!!prefs.wideChat} onClick={() => change({wideChat: !prefs.wideChat})}><ChevronsLeftRight /></IconButton>}
-          <IconButton label="Changes and project panel" onClick={() => setTab(tab ? "" : "Overview")}>
+          {!welcome && (
+            <IconButton
+              label={
+                prefs.wideChat
+                  ? "Standard conversation width"
+                  : "Widen conversation"
+              }
+              aria-pressed={!!prefs.wideChat}
+              onClick={() => change({ wideChat: !prefs.wideChat })}
+            >
+              <ChevronsLeftRight />
+            </IconButton>
+          )}
+          <IconButton
+            label="Changes and project panel"
+            onClick={() => setTab(tab ? "" : "Overview")}
+          >
             <PanelRight />
           </IconButton>
         </header>
         <div className="surface">
-          <div className={'work ' + (welcome ? 'welcome' : prefs.wideChat ? 'talk wideChat' : 'talk')}
-            style={scenery ? {'--reading':`${prefs.chatOpacity ?? 86}%`} : undefined}>
+          <div
+            className={
+              "work " +
+              (welcome ? "welcome" : prefs.wideChat ? "talk wideChat" : "talk")
+            }
+            style={
+              scenery
+                ? { "--reading": `${prefs.chatOpacity ?? 86}%` }
+                : undefined
+            }
+          >
             {find !== null && (
               <div className="find row">
                 <Search />
@@ -1734,22 +2402,44 @@ function App() {
             {welcome && !scenery ? (
               <figure className="intro plate">
                 <Placard project={baseName(cwd)} sessions={collection} />
-                <Label shape={homeShape} number={accession} title={latest?.title} project={baseName(cwd)} />
+                <Label
+                  shape={homeShape}
+                  number={accession}
+                  title={latest?.title}
+                  project={baseName(cwd)}
+                />
               </figure>
             ) : welcome ? (
               <div className="intro overlook">
-                <SceneControls sleeping={scenerySleep} {...{prefs,change,cinema,setCinema}} fallback={sceneFallback}
-                  paused={pausedScene} setPaused={setPausedScene}/>
+                <SceneControls
+                  sleeping={scenerySleep}
+                  {...{ prefs, change, cinema, setCinema }}
+                  fallback={sceneFallback}
+                  paused={pausedScene}
+                  setPaused={setPausedScene}
+                />
                 <div className="caption">
                   <Placard project={baseName(cwd)} sessions={collection} />
-                  <Label shape={homeShape} number={accession} title={latest?.title} project={baseName(cwd)} />
+                  <Label
+                    shape={homeShape}
+                    number={accession}
+                    title={latest?.title}
+                    project={baseName(cwd)}
+                  />
                 </div>
               </div>
             ) : (
               <div ref={scroll} className="scroll" onScroll={scrolled}>
                 <div className="thread">
                   {current.id && current.rows.length > 0 && (
-                    <Folio rows={current.rows} id={current.id} cwd={current.cwd || cwd} number={currentNumber} title={current.title} project={baseName(current.cwd || cwd)} />
+                    <Folio
+                      rows={current.rows}
+                      id={current.id}
+                      cwd={current.cwd || cwd}
+                      number={currentNumber}
+                      title={current.title}
+                      project={baseName(current.cwd || cwd)}
+                    />
                   )}
                   <Transcript
                     key={current.id || "new"}
@@ -1767,8 +2457,22 @@ function App() {
               </div>
             )}
             <div className="writer" data-lamp="rest">
-              <SupergoalStrip session={current.id} activeKey={active?.tag} goals={supergoals.goals} actions={supergoals} open={openGoal} stopRun={stopGoal} now={clock} />
-              {active&&<RunPulse job={active} model={info.models.find(m=>m.key===active.opts.model)} open={()=>setTab('Overview')}/>}
+              <SupergoalStrip
+                session={current.id}
+                activeKey={active?.tag}
+                goals={supergoals.goals}
+                actions={supergoals}
+                open={openGoal}
+                stopRun={stopGoal}
+                now={clock}
+              />
+              {active && (
+                <RunPulse
+                  job={active}
+                  model={info.models.find((m) => m.key === active.opts.model)}
+                  open={() => setTab("Overview")}
+                />
+              )}
               {!welcome && !atBottom && (
                 <button
                   className="jump"
@@ -1794,21 +2498,33 @@ function App() {
                   {forced && (
                     <div className="queue row forced">
                       <Zap />
-                      <span className="ellipsis">Sending now · {forced.label}</span>
+                      <span className="ellipsis">
+                        Sending now · {forced.label}
+                      </span>
                     </div>
                   )}
                   {queues.map((q, idx) => (
                     <div className="queue row" key={q.id}>
                       <Clock3 />
                       <span className="ellipsis">
-                        {queues.length > 1 ? `Queued #${idx + 1} · ` : "Queued · "}
+                        {queues.length > 1
+                          ? `Queued #${idx + 1} · `
+                          : "Queued · "}
                         {q.label}
                       </span>
                       <button
                         type="button"
                         className="forceBtn"
                         title="Interrupt current turn and send this now"
-                        onClick={() => jobs.forceNow(q.prompt, q.opts, q.display, q.files, q.id)}
+                        onClick={() =>
+                          jobs.forceNow(
+                            q.prompt,
+                            q.opts,
+                            q.display,
+                            q.files,
+                            q.id,
+                          )
+                        }
                       >
                         <Zap size={12} />
                         Now
@@ -1818,7 +2534,10 @@ function App() {
                         onClick={() => {
                           const item = jobs.removeQueue(q.id);
                           if (item?.display) compose(item.display);
-                          if (item?.files?.length) setFiles((prev) => [...prev, ...item.files].slice(0, 12));
+                          if (item?.files?.length)
+                            setFiles((prev) =>
+                              [...prev, ...item.files].slice(0, 12),
+                            );
                         }}
                       >
                         <Pencil />
@@ -1839,7 +2558,8 @@ function App() {
                     <button
                       className={i === slashIndex ? "active" : ""}
                       ref={(el) => {
-                        if (i === slashIndex) el?.scrollIntoView({ block: "nearest" });
+                        if (i === slashIndex)
+                          el?.scrollIntoView({ block: "nearest" });
                       }}
                       key={item[0]}
                       onMouseDown={(e) => {
@@ -1853,20 +2573,81 @@ function App() {
                   ))}
                 </div>
               )}
-              <div className={"composer " + (focused ? "focused" : "")} data-glass="84">
+              <div
+                className={"composer " + (focused ? "focused" : "")}
+                data-glass="84"
+              >
                 {flash > 0 && <i key={flash} className="beam" />}
-                {reading&&<small className="ellipsis" role="status">Reading locally · {reading}</small>}
-                {files.some(f=>f.pages)&&<div style={{maxHeight:115,overflow:'auto'}}>{files.map((f,i)=>f.pages&&<label className="row" key={i} style={{fontSize:12,padding:'4px 10px'}}><span className="ellipsis grow">{f.name} · {f.pages.length} {f.unit} · {f.pages.reduce((n,s)=>n+s.length,0).toLocaleString()} chars</span>{f.unit==='pages'&&<small>Text only</small>}{f.pages.length>1&&<input style={{width:115,padding:4}} className="field" aria-label={`${f.name} ${f.unit}`} placeholder={`All ${f.unit} · 1-${f.pages.length}`} value={f.range} onChange={e=>{const range=e.target.value;setFiles(prev=>prev.map((a,j)=>i===j?{...a,range}:a));}}/>}</label>)}</div>}
+                {reading && (
+                  <small className="ellipsis" role="status">
+                    Reading locally · {reading}
+                  </small>
+                )}
+                {files.some((f) => f.pages) && (
+                  <div style={{ maxHeight: 115, overflow: "auto" }}>
+                    {files.map(
+                      (f, i) =>
+                        f.pages && (
+                          <label
+                            className="row"
+                            key={i}
+                            style={{ fontSize: 12, padding: "4px 10px" }}
+                          >
+                            <span className="ellipsis grow">
+                              {f.name} · {f.pages.length} {f.unit} ·{" "}
+                              {f.pages
+                                .reduce((n, s) => n + s.length, 0)
+                                .toLocaleString()}{" "}
+                              chars
+                            </span>
+                            {f.unit === "pages" && <small>Text only</small>}
+                            {f.pages.length > 1 && (
+                              <input
+                                style={{ width: 115, padding: 4 }}
+                                className="field"
+                                aria-label={`${f.name} ${f.unit}`}
+                                placeholder={`All ${f.unit} · 1-${f.pages.length}`}
+                                value={f.range}
+                                onChange={(e) => {
+                                  const range = e.target.value;
+                                  setFiles((prev) =>
+                                    prev.map((a, j) =>
+                                      i === j ? { ...a, range } : a,
+                                    ),
+                                  );
+                                }}
+                              />
+                            )}
+                          </label>
+                        ),
+                    )}
+                  </div>
+                )}
                 {files.length > 0 && (
                   <div className="files">
-                    {files.some(f => f.image) && <button className="vision" onClick={() => show('vision')}><Image />{files.filter(f => f.image).length} · {model?.vision ? 'Vision' : 'Choose vision model'}</button>}
+                    {files.some((f) => f.image) && (
+                      <button className="vision" onClick={() => show("vision")}>
+                        <Image />
+                        {files.filter((f) => f.image).length} ·{" "}
+                        {model?.vision ? "Vision" : "Choose vision model"}
+                      </button>
+                    )}
                     {files.map((f, i) => (
                       <button
                         key={i}
-                        title={'Remove ' + f.name}
-                        onClick={() => setFiles(files.filter((_, j) => i !== j))}
+                        title={"Remove " + f.name}
+                        onClick={() =>
+                          setFiles(files.filter((_, j) => i !== j))
+                        }
                       >
-                        {f.image ? <img src={`data:${f.image.mimeType};base64,${f.image.data}`} alt="" /> : <FileText />}
+                        {f.image ? (
+                          <img
+                            src={`data:${f.image.mimeType};base64,${f.image.data}`}
+                            alt=""
+                          />
+                        ) : (
+                          <FileText />
+                        )}
                         <span className="ellipsis">{f.name}</span>
                         <X />
                       </button>
@@ -1914,33 +2695,54 @@ function App() {
                           if (!img?.data) return;
                           setFiles((prev) =>
                             prev.length >= 12
-                              ? (toastMsg("Attach up to 12 files per message"), prev)
-                              : [...prev, { name: img.name, image: { type: "image", mimeType: img.mimeType, data: img.data } }],
+                              ? (toastMsg("Attach up to 12 files per message"),
+                                prev)
+                              : [
+                                  ...prev,
+                                  {
+                                    name: img.name,
+                                    image: {
+                                      type: "image",
+                                      mimeType: img.mimeType,
+                                      data: img.data,
+                                    },
+                                  },
+                                ],
                           );
                         })
                         .catch(fail);
                     }
                   }}
                   onKeyDown={(e) => {
-                    if (slash.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+                    if (
+                      slash.length &&
+                      ["ArrowUp", "ArrowDown"].includes(e.key)
+                    ) {
                       e.preventDefault();
                       highlight(
-                        (slashIndex + slash.length + (e.key === "ArrowDown" ? 1 : -1)) % slash.length,
+                        (slashIndex +
+                          slash.length +
+                          (e.key === "ArrowDown" ? 1 : -1)) %
+                          slash.length,
                       );
                       return;
                     }
                     const sendOnEnter = prefs.enterToSend !== false;
                     const wantSend = sendOnEnter
-                      ? (e.key === "Enter" && !e.shiftKey)
-                      : (e.key === "Enter" && (e.ctrlKey || e.metaKey));
+                      ? e.key === "Enter" && !e.shiftKey
+                      : e.key === "Enter" && (e.ctrlKey || e.metaKey);
                     if (wantSend && !e.nativeEvent.isComposing) {
                       e.preventDefault();
-                      if (busy && (e.ctrlKey || e.metaKey) && sendOnEnter) send({ force: true });
-                      else if (slash.length) chooseShortcut(slash[slashIndex] || slash[0]);
+                      if (busy && (e.ctrlKey || e.metaKey) && sendOnEnter)
+                        send({ force: true });
+                      else if (slash.length)
+                        chooseShortcut(slash[slashIndex] || slash[0]);
                       else send();
                     }
                     if (e.key === "ArrowUp" && !text && !busy) {
-                      const last = current.rows.findLast((r) => r.role === "user");
+                      const last = current.rows.findLast(
+                        (r) => r.role === "user",
+                      );
                       if (last) {
                         e.preventDefault();
                         updateDraft(last.body);
@@ -1966,7 +2768,10 @@ function App() {
                   >
                     <Paperclip />
                   </IconButton>
-                  <IconButton label="Supergoal: keep working across rounds and usage limits" onClick={() => show("supergoal")}>
+                  <IconButton
+                    label="Supergoal: keep working across rounds and usage limits"
+                    onClick={() => show("supergoal")}
+                  >
                     <Target />
                   </IconButton>
                   <button
@@ -1981,28 +2786,83 @@ function App() {
                   <div className="grow" />
                   <button
                     className="chooseModel"
-                    title={busy?'Choose model for next message':'Choose model · Ctrl+M'}
-                    onClick={() => show(info.models.length ? "models" : "settings")}
+                    title={
+                      busy
+                        ? "Choose model for next message"
+                        : "Choose model · Ctrl+M"
+                    }
+                    onClick={() =>
+                      show(info.models.length ? "models" : "settings")
+                    }
                   >
                     {model && <i className={"vdot " + vendorOf(model)} />}
                     <span className="ellipsis">
-                      {!model && info.models.length ? "Choose model" : pretty(model)}
+                      {!model && info.models.length
+                        ? "Choose model"
+                        : pretty(model)}
                     </span>
                     <ChevronDown />
                   </button>
-                  {info.wsl && ['swift/qwen4-team','swift/swift-local','swift/qwen4-local','swift/qwen4-gufo'].includes(model?.key) && ['load','unload'].map(action => (
-                    <button key={action} className="level capitalize" disabled={!!powerAction || !!busy}
-                      title={action === 'load' ? 'Load this local model into memory' : 'Release this model from memory'}
-                      onClick={async () => {
-                        setPowerAction(action);
-                        try { toastMsg(await api('localPower',{key:model.key,action})); }
-                        catch(e){fail(e);} finally {setPowerAction('');}
-                      }}>{powerAction===action ? (action==='load'?'Loading…':'Unloading…') : action==='load'?'Load':'Unload'}</button>
-                  ))}
+                  {info.wsl &&
+                    [
+                      "swift/qwen4-team",
+                      "swift/swift-local",
+                      "swift/qwen4-local",
+                      "swift/qwen4-gufo",
+                    ].includes(model?.key) &&
+                    ["load", "unload"].map((action) => (
+                      <button
+                        key={action}
+                        className="level capitalize"
+                        disabled={!!powerAction || !!busy}
+                        title={
+                          action === "load"
+                            ? "Load this local model into memory"
+                            : "Release this model from memory"
+                        }
+                        onClick={async () => {
+                          setPowerAction(action);
+                          try {
+                            toastMsg(
+                              await api("localPower", {
+                                key: model.key,
+                                action,
+                              }),
+                            );
+                          } catch (e) {
+                            fail(e);
+                          } finally {
+                            setPowerAction("");
+                          }
+                        }}
+                      >
+                        {powerAction === action
+                          ? action === "load"
+                            ? "Loading…"
+                            : "Unloading…"
+                          : action === "load"
+                            ? "Load"
+                            : "Unload"}
+                      </button>
+                    ))}
                   {model?.reasoning && (
                     <button
                       className="level capitalize"
-                      title={activeLevel === 'auto' ? (model.cli ? 'Auto once per turn · ' : 'Adaptive reasoning · ')+effortFor(model, level, text, current.rows, files.length)+' for this draft' : 'Reasoning effort: '+activeLevel}
+                      title={
+                        activeLevel === "auto"
+                          ? (model.cli
+                              ? "Auto once per turn · "
+                              : "Adaptive reasoning · ") +
+                            effortFor(
+                              model,
+                              level,
+                              text,
+                              current.rows,
+                              files.length,
+                            ) +
+                            " for this draft"
+                          : "Reasoning effort: " + activeLevel
+                      }
                       onClick={() => show("level")}
                     >
                       <Brain />
@@ -2011,10 +2871,16 @@ function App() {
                   )}
                   {busy && (text.trim() || files.length > 0) && (
                     <>
-                      <IconButton label="Queue follow-up · Enter" onClick={() => send()}>
+                      <IconButton
+                        label="Queue follow-up · Enter"
+                        onClick={() => send()}
+                      >
                         <SendHorizontal />
                       </IconButton>
-                      <IconButton label="Force send now (interrupt current turn) · Ctrl+Enter" onClick={() => send({ force: true })}>
+                      <IconButton
+                        label="Force send now (interrupt current turn) · Ctrl+Enter"
+                        onClick={() => send({ force: true })}
+                      >
                         <Zap />
                       </IconButton>
                     </>
@@ -2028,8 +2894,14 @@ function App() {
                       aria-label={model ? "Send" : "Connect model"}
                       title={model ? "Send · Enter" : "Connect model"}
                       className="send"
-                      disabled={!!reading || (!!model && !text.trim() && !files.length)}
-                      onClick={() => (slash.length ? chooseShortcut(slash[slashIndex] || slash[0]) : send())}
+                      disabled={
+                        !!reading || (!!model && !text.trim() && !files.length)
+                      }
+                      onClick={() =>
+                        slash.length
+                          ? chooseShortcut(slash[slashIndex] || slash[0])
+                          : send()
+                      }
                     >
                       <ArrowUp />
                     </button>
@@ -2048,31 +2920,60 @@ function App() {
                             : "Sign in to Claude Code or Antigravity, use ChatGPT, an API key, or a local model."}
                         </small>
                       </div>
-                      <button className="primary" onClick={() => show("settings")}>
+                      <button
+                        className="primary"
+                        onClick={() => show("settings")}
+                      >
                         Connect
                       </button>
                       {system.windows && backend !== "wsl" && (
-                        <button className="secondary" onClick={() => connect("wsl")}>
+                        <button
+                          className="secondary"
+                          onClick={() => connect("wsl")}
+                        >
                           Use WSL engine
                         </button>
                       )}
                     </div>
                   )}
-                  {scenery && <button className="deckToggle" aria-expanded={showDeck} onClick={e => {
-                    const work=e.currentTarget.closest('.work');
-                    setShowDeck(!showDeck);
-                    requestAnimationFrame(() => work.scrollTo({top:showDeck?0:work.scrollHeight,behavior:prefs.reduce?'instant':'smooth'}));
-                  }}><Blocks/> {showDeck ? 'Hide shortcuts' : 'Sessions, models & tools'}</button>}
-                  {scenery && showDeck && <Deck
-                    {...{ info, history, archived, selected, selectModel, open }}
-                    resume={continueSession} choose={()=>show('models')} start={i=>compose(presets[i].text,presets[i].mode)}
-                    memories={memCount}
-                    tools={instruments}
-                  />}
+                  {scenery && (
+                    <button
+                      className="deckToggle"
+                      aria-expanded={showDeck}
+                      onClick={(e) => {
+                        const work = e.currentTarget.closest(".work");
+                        setShowDeck(!showDeck);
+                        requestAnimationFrame(() =>
+                          work.scrollTo({
+                            top: showDeck ? 0 : work.scrollHeight,
+                            behavior: prefs.reduce ? "instant" : "smooth",
+                          }),
+                        );
+                      }}
+                    >
+                      <Blocks />{" "}
+                      {showDeck ? "Hide shortcuts" : "Sessions, models & tools"}
+                    </button>
+                  )}
+                  {scenery && showDeck && (
+                    <Deck
+                      {...{
+                        info,
+                        history,
+                        archived,
+                        selected,
+                        selectModel,
+                        open,
+                      }}
+                      resume={continueSession}
+                      choose={() => show("models")}
+                      start={(i) => compose(presets[i].text, presets[i].mode)}
+                      memories={memCount}
+                      tools={instruments}
+                    />
+                  )}
                 </>
-              ) : (
-                null
-              )}
+              ) : null}
             </div>
             <Readout
               usage={usage}
@@ -2086,13 +2987,40 @@ function App() {
               canCompact={!!current.id && !busy}
               onCompact={() => send({ compact: true })}
             />
-
           </div>
           {tab && (
             <Inspector
-              taskContext={{backend, cwd:current.cwd||cwd, id:current.id, model:runningModel?.key, level, mode, supergoals}}
-              {...{ tab, project, update, cwd, info, model, mode, busy, reviews, compose, totals, editNote }}
-              rows={current.rows} model={runningModel} usage={usage} recalled={current.recalled||[]} chooseFolder={p=>chooseFolder(p).catch(fail)} orchestration={orchestration} setOrchestration={setOrchestration} steps={active?.steps||[]}
+              taskContext={{
+                backend,
+                cwd: current.cwd || cwd,
+                id: current.id,
+                model: runningModel?.key,
+                level,
+                mode,
+                supergoals,
+              }}
+              {...{
+                tab,
+                project,
+                update,
+                cwd,
+                info,
+                model,
+                mode,
+                busy,
+                reviews,
+                compose,
+                totals,
+                editNote,
+              }}
+              rows={current.rows}
+              model={runningModel}
+              usage={usage}
+              recalled={current.recalled || []}
+              chooseFolder={(p) => chooseFolder(p).catch(fail)}
+              orchestration={orchestration}
+              setOrchestration={setOrchestration}
+              steps={active?.steps || []}
               show={setTab}
             />
           )}
@@ -2106,7 +3034,10 @@ function App() {
           onCapture={(data) =>
             setFiles((prev) => [
               ...prev,
-              { name: "browser.jpg", image: { type: "image", mimeType: "image/jpeg", data } },
+              {
+                name: "browser.jpg",
+                image: { type: "image", mimeType: "image/jpeg", data },
+              },
             ])
           }
         />
@@ -2116,29 +3047,31 @@ function App() {
         <Dialog
           key={approval.id}
           title={
-            approval.tool === 'ask_supervisor' ? 'Ask Supervisor for guidance?'
+            approval.tool === "ask_supervisor"
+              ? "Ask Supervisor for guidance?"
               : approval.tool === "consult"
-              ? "Send to reviewers?"
-              : approval.tool === "cli_turn"
-                ? `Let ${approval.args.agent} work in this folder?`
-                : approval.tool === "implement_parallel"
-                  ? "Start parallel implementations?"
-                  : `Allow ${approval.tool}?`
+                ? "Send to reviewers?"
+                : approval.tool === "cli_turn"
+                  ? `Let ${approval.args.agent} work in this folder?`
+                  : approval.tool === "implement_parallel"
+                    ? "Start parallel implementations?"
+                    : `Allow ${approval.tool}?`
           }
           close={() => api("approve", { id: approval.id, allow: false })}
           wide
         >
           <div className="hint">
             <TriangleAlert />
-            {approval.tool === 'ask_supervisor'
-              ? `Send text from this conversation, project notes, instructions and tool results (including file contents) to ${approval.args.model}? ${approval.args.cli ? 'Uses your CLI plan in read-only advice mode.' : 'This may incur model charges. The supervisor has no tools.'}`
-              : approval.tool === "consult" || approval.tool === "implement_parallel"
-              ? "Vendor CLIs may send project files to their services and consume subscription quota."
-              : approval.tool === "cli_turn"
-                ? "For this turn the CLI can edit files and run commands without asking. Switch the shield off to stop seeing this prompt."
-                : "Check the full operation. Commands can access files and network resources outside this folder."}
+            {approval.tool === "ask_supervisor"
+              ? `Send text from this conversation, project notes, instructions and tool results (including file contents) to ${approval.args.model}? ${approval.args.cli ? "Uses your CLI plan in read-only advice mode." : "This may incur model charges. The supervisor has no tools."}`
+              : approval.tool === "consult" ||
+                  approval.tool === "implement_parallel"
+                ? "Vendor CLIs may send project files to their services and consume subscription quota."
+                : approval.tool === "cli_turn"
+                  ? "For this turn the CLI can edit files and run commands without asking. Switch the shield off to stop seeing this prompt."
+                  : "Check the full operation. Commands can access files and network resources outside this folder."}
           </div>
-          <p className="mono">{approval.cwd||cwd}</p>
+          <p className="mono">{approval.cwd || cwd}</p>
           <Operation approval={approval} />
           <footer className="modalFoot">
             <button
@@ -2148,7 +3081,10 @@ function App() {
             >
               Deny
             </button>
-            <button className="primary" onClick={() => api("approve", { id: approval.id, allow: true })}>
+            <button
+              className="primary"
+              onClick={() => api("approve", { id: approval.id, allow: true })}
+            >
               Allow once
             </button>
           </footer>
@@ -2166,7 +3102,11 @@ function App() {
 // Permissions toggle drawn as an iris diaphragm: open = full access, stopped down = approvals.
 function Iris({ closed }) {
   return (
-    <svg viewBox="0 0 24 24" className={"iris" + (closed ? " closed" : "")} aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className={"iris" + (closed ? " closed" : "")}
+      aria-hidden="true"
+    >
       <circle className="ring" cx="12" cy="12" r="10" />
       <circle className="hole" cx="12" cy="12" r="5.2" />
       <g className="blades">

@@ -18,14 +18,30 @@ export function target(args, cwd = "") {
     }
   }
   if (!args || typeof args !== "object") return "";
-  const file = args.path || args.file_path || args.filePath || args.notebook_path || args.target_file;
+  const file =
+    args.path ||
+    args.file_path ||
+    args.filePath ||
+    args.notebook_path ||
+    args.target_file;
   if (typeof file === "string" && file) {
     const abs = path.isAbsolute(file) || !cwd ? file : path.join(cwd, file);
     const rel = cwd ? path.relative(cwd, abs) : abs;
-    return (rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs).slice(0, 240);
+    return (
+      rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs
+    ).slice(0, 240);
   }
-  for (const key of ["command", "cmd", "url", "query", "pattern", "action", "description"])
-    if (typeof args[key] === "string" && args[key]) return args[key].slice(0, 160);
+  for (const key of [
+    "command",
+    "cmd",
+    "url",
+    "query",
+    "pattern",
+    "action",
+    "description",
+  ])
+    if (typeof args[key] === "string" && args[key])
+      return args[key].slice(0, 160);
   return "";
 }
 
@@ -65,9 +81,18 @@ export function shapeOf(lines) {
       continue;
     }
     const at = Date.parse(entry.timestamp) || 0;
-    if (entry.type === "custom" && entry.customType === CLI && Array.isArray(entry.data?.tools)) {
+    if (
+      entry.type === "custom" &&
+      entry.customType === CLI &&
+      Array.isArray(entry.data?.tools)
+    ) {
       for (const tool of entry.data.tools)
-        push([at, String(tool.name || ""), target(tool.args, cwd), tool.failed ? 1 : 0]);
+        push([
+          at,
+          String(tool.name || ""),
+          target(tool.args, cwd),
+          tool.failed ? 1 : 0,
+        ]);
       continue;
     }
     const m = entry.message;
@@ -76,18 +101,37 @@ export function shapeOf(lines) {
     if (m.role === "user") push([t, "@user", "", 0]);
     else if (m.role === "assistant" && Array.isArray(m.content)) {
       for (const block of m.content)
-        if (block.type === "toolCall") push([t, String(block.name || ""), target(block.arguments, cwd), 0], block.id);
+        if (block.type === "toolCall")
+          push(
+            [t, String(block.name || ""), target(block.arguments, cwd), 0],
+            block.id,
+          );
     } else if (m.role === "toolResult") {
       const event = open.get(String(m.toolCallId));
       if (event) event[3] = m.isError ? 1 : 0;
-    } else if (m.role === "bashExecution") push([t, "bash", String(m.command || "").slice(0, 160), m.exitCode ? 1 : 0]);
+    } else if (m.role === "bashExecution")
+      push([
+        t,
+        "bash",
+        String(m.command || "").slice(0, 160),
+        m.exitCode ? 1 : 0,
+      ]);
   }
   let kept = events;
   if (events.length > LIMIT) {
     const step = events.length / LIMIT;
-    kept = Array.from({ length: LIMIT }, (_, i) => events[Math.floor(i * step)]);
+    kept = Array.from(
+      { length: LIMIT },
+      (_, i) => events[Math.floor(i * step)],
+    );
   }
-  return { id, cwd, started: started || kept[0]?.[0] || 0, ended: kept.at(-1)?.[0] || started, events: kept };
+  return {
+    id,
+    cwd,
+    started: started || kept[0]?.[0] || 0,
+    ended: kept.at(-1)?.[0] || started,
+    events: kept,
+  };
 }
 
 export async function readShape(file) {
@@ -95,7 +139,10 @@ export async function readShape(file) {
   const hit = cache.get(file);
   if (hit && hit.mtimeMs === mtimeMs) return hit.shape;
   const lines = [];
-  const reader = createInterface({ input: createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
+  const reader = createInterface({
+    input: createReadStream(file, { encoding: "utf8" }),
+    crlfDelay: Infinity,
+  });
   for await (const line of reader) lines.push(line);
   const shape = shapeOf(lines);
   cache.set(file, { mtimeMs, shape });

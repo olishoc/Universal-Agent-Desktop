@@ -19,11 +19,31 @@ export function createScorer(unscored = []) {
   let criticalFail = false;
   let criticalReason = "";
   return {
-    check(category, id, maxPoints, passed, detail, { critical = false, ratio } = {}) {
-      const clamped = ratio !== undefined ? Math.max(0, Math.min(1, Number(ratio) || 0)) : passed ? 1 : 0;
+    check(
+      category,
+      id,
+      maxPoints,
+      passed,
+      detail,
+      { critical = false, ratio } = {},
+    ) {
+      const clamped =
+        ratio !== undefined
+          ? Math.max(0, Math.min(1, Number(ratio) || 0))
+          : passed
+            ? 1
+            : 0;
       const earned = Math.round(maxPoints * clamped * 100) / 100;
       const ok = !!passed;
-      criteria.push({ category, id, maxPoints, earned, passed: ok, critical, detail: String(detail || "") });
+      criteria.push({
+        category,
+        id,
+        maxPoints,
+        earned,
+        passed: ok,
+        critical,
+        detail: String(detail || ""),
+      });
       if (critical && !ok && !criticalFail) {
         criticalFail = true;
         criticalReason = `${id}: ${detail || "critical gate failed"}`;
@@ -31,8 +51,18 @@ export function createScorer(unscored = []) {
       return ok;
     },
     finish() {
-      const byCategory = { correctness: 0, robustness: 0, usability: 0, reproducibility: 0 };
-      const maxByCategory = { correctness: 0, robustness: 0, usability: 0, reproducibility: 0 };
+      const byCategory = {
+        correctness: 0,
+        robustness: 0,
+        usability: 0,
+        reproducibility: 0,
+      };
+      const maxByCategory = {
+        correctness: 0,
+        robustness: 0,
+        usability: 0,
+        reproducibility: 0,
+      };
       for (const c of criteria) {
         if (!Object.hasOwn(byCategory, c.category)) continue;
         byCategory[c.category] += c.earned;
@@ -42,11 +72,19 @@ export function createScorer(unscored = []) {
         const cap = RUBRIC_MAX[k];
         byCategory[k] = Math.round(Math.min(cap, byCategory[k]) * 100) / 100;
       }
-      const rawScore = Math.round(
-        (byCategory.correctness + byCategory.robustness + byCategory.usability + byCategory.reproducibility) * 100,
-      ) / 100;
+      const rawScore =
+        Math.round(
+          (byCategory.correctness +
+            byCategory.robustness +
+            byCategory.usability +
+            byCategory.reproducibility) *
+            100,
+        ) / 100;
       const score = criticalFail ? 0 : rawScore;
-      const pass = !criticalFail && byCategory.correctness >= RUBRIC_MAX.correctness * 0.8 && score >= 75;
+      const pass =
+        !criticalFail &&
+        byCategory.correctness >= RUBRIC_MAX.correctness * 0.8 &&
+        score >= 75;
       return {
         pass,
         score,
@@ -56,7 +94,11 @@ export function createScorer(unscored = []) {
         breakdown: byCategory,
         maxByCategory,
         criteria,
-        unscored: unscored.map((name) => ({ criterion: name, unscored: true, note: "Requires human blind review" })),
+        unscored: unscored.map((name) => ({
+          criterion: name,
+          unscored: true,
+          note: "Requires human blind review",
+        })),
       };
     },
   };
@@ -68,25 +110,41 @@ export async function sha256File(filePath) {
 }
 
 export function sha256Text(text) {
-  return createHash("sha256").update(String(text || ""), "utf8").digest("hex");
+  return createHash("sha256")
+    .update(String(text || ""), "utf8")
+    .digest("hex");
 }
 
 export function locateChromium() {
   if (process.platform === "linux") {
     const base = join(homedir(), ".cache/ms-playwright");
-    const lib = join(homedir(), ".local/lib/chrome-deps/usr/lib/x86_64-linux-gnu");
+    const lib = join(
+      homedir(),
+      ".local/lib/chrome-deps/usr/lib/x86_64-linux-gnu",
+    );
     const labLib = join(homedir(), ".local/share/desktop-lab/lib");
     try {
       const dirs = readdirSync(base)
         .filter((v) => /^chromium_headless_shell-\d+$/.test(v))
         .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
       for (const d of dirs) {
-        const bin = join(base, d, "chrome-headless-shell-linux64/chrome-headless-shell");
+        const bin = join(
+          base,
+          d,
+          "chrome-headless-shell-linux64/chrome-headless-shell",
+        );
         if (existsSync(bin)) {
-          const ld = [existsSync(lib) ? lib : "", existsSync(labLib) ? labLib : "", process.env.LD_LIBRARY_PATH || ""]
+          const ld = [
+            existsSync(lib) ? lib : "",
+            existsSync(labLib) ? labLib : "",
+            process.env.LD_LIBRARY_PATH || "",
+          ]
             .filter(Boolean)
             .join(":");
-          return { executablePath: bin, env: ld ? { ...process.env, LD_LIBRARY_PATH: ld } : process.env };
+          return {
+            executablePath: bin,
+            env: ld ? { ...process.env, LD_LIBRARY_PATH: ld } : process.env,
+          };
         }
       }
     } catch {}
@@ -97,13 +155,19 @@ export function locateChromium() {
 // Minimal deterministic PDF-1.4 writer (pure Node, searchable Helvetica text, custom page coordinates).
 // Used by reference solutions and failing controls so PDF verifier tests need no external binaries.
 export function buildSimplePdf(pages, { width = 595, height = 842 } = {}) {
-  const escapePdf = (s) => String(s).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const escapePdf = (s) =>
+    String(s)
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
   const objects = [];
   const addObj = (body) => {
     objects.push(body);
     return objects.length;
   };
-  const fontId = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const fontId = addObj(
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  );
   const pageIds = [];
   const pagesRootId = objects.length + pages.length * 2 + 1;
   for (const page of pages) {
@@ -112,15 +176,20 @@ export function buildSimplePdf(pages, { width = 595, height = 842 } = {}) {
     let y = height - 56;
     for (const item of lines) {
       const text = typeof item === "string" ? item : item.text;
-      const x = typeof item === "object" && Number.isFinite(item.x) ? item.x : 48;
-      const py = typeof item === "object" && Number.isFinite(item.y) ? item.y : y;
-      const size = typeof item === "object" && Number.isFinite(item.size) ? item.size : 11;
+      const x =
+        typeof item === "object" && Number.isFinite(item.x) ? item.x : 48;
+      const py =
+        typeof item === "object" && Number.isFinite(item.y) ? item.y : y;
+      const size =
+        typeof item === "object" && Number.isFinite(item.size) ? item.size : 11;
       ops.push(`/F1 ${size} Tf 1 0 0 1 ${x} ${py} Tm (${escapePdf(text)}) Tj`);
       y -= Math.max(15, size + 5);
     }
     ops.push("ET");
     const stream = ops.join("\n");
-    const contentId = addObj(`<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}\nendstream`);
+    const contentId = addObj(
+      `<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}\nendstream`,
+    );
     const pageId = addObj(
       `<< /Type /Page /Parent ${pagesRootId} 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`,
     );

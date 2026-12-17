@@ -2,12 +2,24 @@
 export const MAX_QUEUED = 8;
 
 export function makeQueueItem(prompt, opts, display, files = []) {
-  const id = typeof crypto !== "undefined" && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const id =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const cleanDisplay = String(display ?? prompt ?? "").trim();
-  const label = cleanDisplay || (files.length ? `[${files.map((f) => f.name).join(", ")}]` : "(attachment)");
-  return { id, display: cleanDisplay, label, prompt, opts, files: Array.isArray(files) ? files : [] };
+  const label =
+    cleanDisplay ||
+    (files.length
+      ? `[${files.map((f) => f.name).join(", ")}]`
+      : "(attachment)");
+  return {
+    id,
+    display: cleanDisplay,
+    label,
+    prompt,
+    opts,
+    files: Array.isArray(files) ? files : [],
+  };
 }
 
 export function enqueueItem(job, prompt, opts, display, files = []) {
@@ -26,7 +38,14 @@ export function removeQueuedItem(job, qid) {
   return hit;
 }
 
-export function setForcedItem(job, prompt, opts, display, files = [], fromQueueId = null) {
+export function setForcedItem(
+  job,
+  prompt,
+  opts,
+  display,
+  files = [],
+  fromQueueId = null,
+) {
   if (!job) return null;
   if (fromQueueId && job.queues?.length) {
     job.queues = job.queues.filter((q) => q.id !== fromQueueId);
@@ -41,8 +60,10 @@ export function setForcedItem(job, prompt, opts, display, files = [], fromQueueI
 
 export function updatePendingOpts(job, updater) {
   if (!job) return;
-  if (job.forced) job.forced = { ...job.forced, opts: updater(job.forced.opts) };
-  if (job.queues?.length) job.queues = job.queues.map((q) => ({ ...q, opts: updater(q.opts) }));
+  if (job.forced)
+    job.forced = { ...job.forced, opts: updater(job.forced.opts) };
+  if (job.queues?.length)
+    job.queues = job.queues.map((q) => ({ ...q, opts: updater(q.opts) }));
 }
 
 // Decide the next turn after a run finishes or errors.
@@ -58,7 +79,13 @@ export function takeNextTurn(job, { result, runErr }) {
     job.failed = false;
     return {
       kind: "forced",
-      opts: { ...next.opts, id: sid, prompt: next.prompt, images: next.opts?.images || [], compact: false },
+      opts: {
+        ...next.opts,
+        id: sid,
+        prompt: next.prompt,
+        images: next.opts?.images || [],
+        compact: false,
+      },
       status: "Sending forced message…",
     };
   }
@@ -68,8 +95,16 @@ export function takeNextTurn(job, { result, runErr }) {
   job.queues = rest;
   return {
     kind: "queued",
-    opts: { ...next.opts, id: sid, prompt: next.prompt, images: next.opts?.images || [], compact: false },
-    status: rest.length ? `Starting queued follow-up (${rest.length} left)…` : "Starting queued follow-up…",
+    opts: {
+      ...next.opts,
+      id: sid,
+      prompt: next.prompt,
+      images: next.opts?.images || [],
+      compact: false,
+    },
+    status: rest.length
+      ? `Starting queued follow-up (${rest.length} left)…`
+      : "Starting queued follow-up…",
   };
 }
 
@@ -79,7 +114,10 @@ export function collectUndrained(job) {
   if (job?.forced) items.push(job.forced);
   if (job?.queues?.length) items.push(...job.queues);
   if (!items.length) return null;
-  const text = items.map((q) => q.display || "").filter(Boolean).join("\n\n");
+  const text = items
+    .map((q) => q.display || "")
+    .filter(Boolean)
+    .join("\n\n");
   const files = items.flatMap((q) => q.files || []).slice(0, 12);
   return { text, files, count: items.length };
 }

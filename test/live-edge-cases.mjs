@@ -7,7 +7,14 @@
 //  5) Gmsh 2D FEA mesh + meshio/matplotlib visualization (Claude Haiku)
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  stat,
+  rm,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,14 +23,25 @@ import sharp from "sharp";
 
 const exec = promisify(execFile);
 const ROOT = join(process.cwd(), "release", "edge-cases");
-const LAB_PY = (process.env.HOME + "/.local/share/desktop-lab/bin/python3");
+const LAB_PY = process.env.HOME + "/.local/share/desktop-lab/bin/python3";
 
 async function makeEngine(sessionDir) {
   const env = { ...process.env, PI_CODING_AGENT_SESSION_DIR: sessionDir };
-  for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"]) delete env[k];
-  const child = spawn(process.execPath, ["desktop/engine.mjs"], { env, stdio: ["pipe", "pipe", "pipe"] });
-  const pending = new Map(), events = [];
-  let seq = 0, stderr = "";
+  for (const k of [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+  ])
+    delete env[k];
+  const child = spawn(process.execPath, ["desktop/engine.mjs"], {
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const pending = new Map(),
+    events = [];
+  let seq = 0,
+    stderr = "";
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
   const call = (method, params = {}) =>
     new Promise((resolve, reject) => {
@@ -33,14 +51,24 @@ async function makeEngine(sessionDir) {
     });
   createInterface({ input: child.stdout }).on("line", (s) => {
     let m;
-    try { m = JSON.parse(s); } catch { return; }
-    if (m.event) { events.push({ t: Date.now(), ...m }); return; }
+    try {
+      m = JSON.parse(s);
+    } catch {
+      return;
+    }
+    if (m.event) {
+      events.push({ t: Date.now(), ...m });
+      return;
+    }
     const p = pending.get(m.id);
     if (!p) return;
     pending.delete(m.id);
     m.error ? p.reject(Error(m.error)) : p.resolve(m.result);
   });
-  child.once("exit", () => { for (const p of pending.values()) p.reject(Error("Engine closed: " + stderr.slice(-200))); });
+  child.once("exit", () => {
+    for (const p of pending.values())
+      p.reject(Error("Engine closed: " + stderr.slice(-200)));
+  });
   await call("init");
   return {
     call,
@@ -62,7 +90,11 @@ function summarize(res) {
     .map((r) => ({
       name: r.name,
       failed: !!r.failed,
-      err: r.failed ? String(r.body || "").replace(/\s+/g, " ").slice(0, 140) : undefined,
+      err: r.failed
+        ? String(r.body || "")
+            .replace(/\s+/g, " ")
+            .slice(0, 140)
+        : undefined,
     }));
   const meters = rows.filter((r) => r.meter).map((r) => r.meter);
   const totals = meters.reduce(
@@ -74,7 +106,9 @@ function summarize(res) {
     }),
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   );
-  const effortPath = rows.filter((r) => r.inference).map((r) => `${r.inference.level}(${r.inference.reason})`);
+  const effortPath = rows
+    .filter((r) => r.inference)
+    .map((r) => `${r.inference.level}(${r.inference.reason})`);
   const last = rows.at(-1);
   return {
     ok: !last?.error,
@@ -101,7 +135,11 @@ async function runCase(name, fn) {
     console.log(JSON.stringify(res));
     return res;
   } catch (e) {
-    const res = { name, ms: Date.now() - start, fatal: e.message.slice(0, 260) };
+    const res = {
+      name,
+      ms: Date.now() - start,
+      fatal: e.message.slice(0, 260),
+    };
     console.log(JSON.stringify(res));
     return res;
   } finally {
@@ -123,7 +161,10 @@ const edge1Vision = () =>
     const pngBuf = await sharp(Buffer.from(svg)).png().toBuffer();
     const imgPath = join(cwd, "vision-card.png");
     await writeFile(imgPath, pngBuf);
-    const timer = setTimeout(() => eng.call("stop", { runId: "e1" }).catch(() => {}), 90000);
+    const timer = setTimeout(
+      () => eng.call("stop", { runId: "e1" }).catch(() => {}),
+      90000,
+    );
     try {
       const res = await eng.call("run", {
         cwd,
@@ -134,15 +175,26 @@ const edge1Vision = () =>
         ask: false,
         web: false,
         autoMemory: false,
-        images: [{ type: "image", mimeType: "image/png", data: pngBuf.toString("base64") }],
-        prompt: "Read the attached image and report: (1) the exact CODE string, (2) the exact MASS value, and (3) what geometric shape is inside the teal box on the left. Reply concisely.",
+        images: [
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: pngBuf.toString("base64"),
+          },
+        ],
+        prompt:
+          "Read the attached image and report: (1) the exact CODE string, (2) the exact MASS value, and (3) what geometric shape is inside the teal box on the left. Reply concisely.",
       });
       const s = summarize(res);
       const low = s.reply.toLowerCase();
       return {
         ...s,
         reply: s.reply.slice(0, 300),
-        pass: s.ok && /helios-749/i.test(s.reply) && /241\.8/.test(s.reply) && /triangle/.test(low),
+        pass:
+          s.ok &&
+          /helios-749/i.test(s.reply) &&
+          /241\.8/.test(s.reply) &&
+          /triangle/.test(low),
       };
     } finally {
       clearTimeout(timer);
@@ -152,7 +204,10 @@ const edge1Vision = () =>
 // Edge 2: Built-in web_browse Computer Use on JS-rendered multi-page website (Local Gufo)
 const edge2Browser = () =>
   runCase("2_gufo_computer_use", async (eng, cwd) => {
-    const timer = setTimeout(() => eng.call("stop", { runId: "e2" }).catch(() => {}), 150000);
+    const timer = setTimeout(
+      () => eng.call("stop", { runId: "e2" }).catch(() => {}),
+      150000,
+    );
     try {
       const res = await eng.call("run", {
         cwd,
@@ -172,8 +227,10 @@ const edge2Browser = () =>
 4. Close the browser and report: the exact page-2 URL and the first quote + author shown on page 2.`,
       });
       const s = summarize(res);
-      const shotSize = (await stat(join(cwd, "page2.jpg")).catch(() => null))?.size || 0;
-      const hitPage2 = /\/js\/page\/2/i.test(s.reply) || /marilyn monroe/i.test(s.reply);
+      const shotSize =
+        (await stat(join(cwd, "page2.jpg")).catch(() => null))?.size || 0;
+      const hitPage2 =
+        /\/js\/page\/2/i.test(s.reply) || /marilyn monroe/i.test(s.reply);
       return {
         ...s,
         reply: s.reply.slice(0, 350),
@@ -188,7 +245,10 @@ const edge2Browser = () =>
 // Edge 3: External Simulation (XFoil) + Lab Python Matplotlib + HTML->PDF + PyMuPDF Verification (Local Gufo)
 const edge3XfoilPdf = () =>
   runCase("3_gufo_xfoil_pdf", async (eng, cwd) => {
-    const timer = setTimeout(() => eng.call("stop", { runId: "e3" }).catch(() => {}), 210000);
+    const timer = setTimeout(
+      () => eng.call("stop", { runId: "e3" }).catch(() => {}),
+      210000,
+    );
     try {
       const res = await eng.call("run", {
         cwd,
@@ -210,11 +270,19 @@ const edge3XfoilPdf = () =>
 6. Render page 1 of \`airfoil-report.pdf\` to \`pdf_page1.png\` using lab Python \`pymupdf\` and print the page count. Report the exact max L/D and corresponding alpha.`,
       });
       const s = summarize(res);
-      const polarTxt = await readFile(join(cwd, "polar.txt"), "utf8").catch(() => "");
-      const polarRows = polarTxt.split("\n").filter((l) => /^\s*-?\d+\.\d+\s+-?\d+\.\d+/.test(l)).length;
-      const plotSize = (await stat(join(cwd, "polar.png")).catch(() => null))?.size || 0;
-      const pdfSize = (await stat(join(cwd, "airfoil-report.pdf")).catch(() => null))?.size || 0;
-      let page1Size = (await stat(join(cwd, "pdf_page1.png")).catch(() => null))?.size || 0;
+      const polarTxt = await readFile(join(cwd, "polar.txt"), "utf8").catch(
+        () => "",
+      );
+      const polarRows = polarTxt
+        .split("\n")
+        .filter((l) => /^\s*-?\d+\.\d+\s+-?\d+\.\d+/.test(l)).length;
+      const plotSize =
+        (await stat(join(cwd, "polar.png")).catch(() => null))?.size || 0;
+      const pdfSize =
+        (await stat(join(cwd, "airfoil-report.pdf")).catch(() => null))?.size ||
+        0;
+      let page1Size =
+        (await stat(join(cwd, "pdf_page1.png")).catch(() => null))?.size || 0;
       let pdfPages = 0;
       if (pdfSize > 1000) {
         const { stdout } = await exec(LAB_PY, [
@@ -222,7 +290,10 @@ const edge3XfoilPdf = () =>
           `import pymupdf; d=pymupdf.open(${JSON.stringify(join(cwd, "airfoil-report.pdf"))}); print(len(d)); d[0].get_pixmap(dpi=130).save(${JSON.stringify(join(cwd, "audit_page1.png"))})`,
         ]).catch(() => ({ stdout: "0" }));
         pdfPages = Number(stdout.trim()) || 0;
-        if (!page1Size) page1Size = (await stat(join(cwd, "audit_page1.png")).catch(() => null))?.size || 0;
+        if (!page1Size)
+          page1Size =
+            (await stat(join(cwd, "audit_page1.png")).catch(() => null))
+              ?.size || 0;
       }
       return {
         ...s,
@@ -232,7 +303,12 @@ const edge3XfoilPdf = () =>
         pdfSize,
         pdfPages,
         page1Size,
-        pass: s.ok && polarRows >= 5 && plotSize > 5000 && pdfSize > 10000 && pdfPages >= 1,
+        pass:
+          s.ok &&
+          polarRows >= 5 &&
+          plotSize > 5000 &&
+          pdfSize > 10000 &&
+          pdfPages >= 1,
       };
     } finally {
       clearTimeout(timer);
@@ -242,7 +318,10 @@ const edge3XfoilPdf = () =>
 // Edge 4: YouTube research via youtube_read (Local Gufo)
 const edge4Youtube = () =>
   runCase("4_gufo_youtube", async (eng, cwd) => {
-    const timer = setTimeout(() => eng.call("stop", { runId: "e4" }).catch(() => {}), 90000);
+    const timer = setTimeout(
+      () => eng.call("stop", { runId: "e4" }).catch(() => {}),
+      90000,
+    );
     try {
       const res = await eng.call("run", {
         cwd,
@@ -265,7 +344,8 @@ Report the video title, channel, one key sentence from its transcript, and 2 tit
       return {
         ...s,
         reply: s.reply.slice(0, 350),
-        pass: s.ok && /me at the zoo/i.test(s.reply) && /elephant|trunk/.test(low),
+        pass:
+          s.ok && /me at the zoo/i.test(s.reply) && /elephant|trunk/.test(low),
       };
     } finally {
       clearTimeout(timer);
@@ -275,7 +355,10 @@ Report the video title, channel, one key sentence from its transcript, and 2 tit
 // Edge 5: Gmsh 2D Mesh + meshio/matplotlib visual verification (Claude Haiku)
 const edge5Gmsh = () =>
   runCase("5_haiku_gmsh", async (eng, cwd) => {
-    const timer = setTimeout(() => eng.call("stop", { runId: "e5" }).catch(() => {}), 120000);
+    const timer = setTimeout(
+      () => eng.call("stop", { runId: "e5" }).catch(() => {}),
+      120000,
+    );
     try {
       const res = await eng.call("run", {
         cwd,
@@ -292,8 +375,11 @@ const edge5Gmsh = () =>
 3. Visually verify \`mesh_preview.png\` (Read it) and report node count, triangle count, and confirm the hole is cleanly meshed.`,
       });
       const s = summarize(res);
-      const mshSize = (await stat(join(cwd, "plate_hole.msh")).catch(() => null))?.size || 0;
-      const imgSize = (await stat(join(cwd, "mesh_preview.png")).catch(() => null))?.size || 0;
+      const mshSize =
+        (await stat(join(cwd, "plate_hole.msh")).catch(() => null))?.size || 0;
+      const imgSize =
+        (await stat(join(cwd, "mesh_preview.png")).catch(() => null))?.size ||
+        0;
       return {
         ...s,
         reply: s.reply.slice(0, 350),
@@ -320,5 +406,20 @@ if (want(4)) localResults.push(await edge4Youtube());
 const cliResults = await cliPromise;
 
 const all = [...cliResults, ...localResults];
-await writeFile(join(ROOT, pick.size ? "reverify.json" : "summary.json"), JSON.stringify(all, null, 2));
-console.log("SUMMARY:", JSON.stringify(all.map((r) => ({ name: r.name, pass: r.pass, ms: r.ms, toolCalls: r.toolCalls, toolErrors: r.toolErrors, error: r.error || r.fatal }))));
+await writeFile(
+  join(ROOT, pick.size ? "reverify.json" : "summary.json"),
+  JSON.stringify(all, null, 2),
+);
+console.log(
+  "SUMMARY:",
+  JSON.stringify(
+    all.map((r) => ({
+      name: r.name,
+      pass: r.pass,
+      ms: r.ms,
+      toolCalls: r.toolCalls,
+      toolErrors: r.toolErrors,
+      error: r.error || r.fatal,
+    })),
+  ),
+);

@@ -1,7 +1,8 @@
-import { common } from './sky';
+import { common } from "./sky";
 
 // Exposed-face, front-to-back voxel mesh with camera-side culling, 1D horizontal run merging,
 // baked per-vertex Ambient Occlusion in the free 4th alpha byte, and indexed quads.
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
 export function valley() {
   let capQuads = 28672;
   let buf = new ArrayBuffer(capQuads * 64);
@@ -28,36 +29,104 @@ export function valley() {
 
   // Outward CCW winding when (a x b) points toward the viewer.
   // a0..a3 encode per-corner baked AO (0..255) in vertex attribute alpha byte (0 extra VRAM).
-  function face(px, py, pz, ax, ay, az, bx, by, bz, tint, shade, a0 = 255, a1 = 255, a2 = 255, a3 = 255) {
+  function face(
+    px,
+    py,
+    pz,
+    ax,
+    ay,
+    az,
+    bx,
+    by,
+    bz,
+    tint,
+    shade,
+    a0 = 255,
+    a1 = 255,
+    a2 = 255,
+    a3 = 255,
+  ) {
     if (quads >= capQuads) grow();
     const r = Math.min(255, Math.round(((tint >> 16) & 255) * shade));
     const g = Math.min(255, Math.round(((tint >> 8) & 255) * shade));
     const b = Math.min(255, Math.round((tint & 255) * shade));
     const rgb = (b << 16) | (g << 8) | r;
     let o = quads * 16;
-    f32[o] = px; f32[o + 1] = py; f32[o + 2] = pz; u32[o + 3] = (a0 << 24) | rgb; o += 4;
-    f32[o] = px + ax; f32[o + 1] = py + ay; f32[o + 2] = pz + az; u32[o + 3] = (a1 << 24) | rgb; o += 4;
-    f32[o] = px + bx; f32[o + 1] = py + by; f32[o + 2] = pz + bz; u32[o + 3] = (a2 << 24) | rgb; o += 4;
-    f32[o] = px + ax + bx; f32[o + 1] = py + ay + by; f32[o + 2] = pz + az + bz; u32[o + 3] = (a3 << 24) | rgb;
+    f32[o] = px;
+    f32[o + 1] = py;
+    f32[o + 2] = pz;
+    u32[o + 3] = (a0 << 24) | rgb;
+    o += 4;
+    f32[o] = px + ax;
+    f32[o + 1] = py + ay;
+    f32[o + 2] = pz + az;
+    u32[o + 3] = (a1 << 24) | rgb;
+    o += 4;
+    f32[o] = px + bx;
+    f32[o + 1] = py + by;
+    f32[o + 2] = pz + bz;
+    u32[o + 3] = (a2 << 24) | rgb;
+    o += 4;
+    f32[o] = px + ax + bx;
+    f32[o + 1] = py + ay + by;
+    f32[o + 2] = pz + az + bz;
+    u32[o + 3] = (a3 << 24) | rgb;
     quads++;
   }
 
   // Camera eye.x is bounded to [-2.61, +2.61] and eye.y <= 5.34.
   function box(x, y, z, w, h, d, c, skipTop = false, botAo = 255, topAo = 255) {
-    if (!skipTop && y + h < 5.4) face(x, y + h, z, 0, 0, d, w, 0, 0, c, 1, topAo, topAo, topAo, topAo);
-    face(x, y, z + d, w, 0, 0, 0, h, 0, c, .67, botAo, botAo, topAo, topAo);
-    if (x >= -3) face(x, y, z, 0, 0, d, 0, h, 0, c, .88, botAo, botAo, topAo, topAo);
-    if (x + w <= 3) face(x + w, y, z, 0, h, 0, 0, 0, d, c, .46, botAo, topAo, botAo, topAo);
+    if (!skipTop && y + h < 5.4)
+      face(x, y + h, z, 0, 0, d, w, 0, 0, c, 1, topAo, topAo, topAo, topAo);
+    face(x, y, z + d, w, 0, 0, 0, h, 0, c, 0.67, botAo, botAo, topAo, topAo);
+    if (x >= -3)
+      face(x, y, z, 0, 0, d, 0, h, 0, c, 0.88, botAo, botAo, topAo, topAo);
+    if (x + w <= 3)
+      face(x + w, y, z, 0, h, 0, 0, 0, d, c, 0.46, botAo, topAo, botAo, topAo);
   }
 
   function pine(x, y, z, s) {
-    box(x - s * .07, y, z - s * .07, s * .14, s * .76, s * .14, 0x352331, true, 160, 200);
+    box(
+      x - s * 0.07,
+      y,
+      z - s * 0.07,
+      s * 0.14,
+      s * 0.76,
+      s * 0.14,
+      0x352331,
+      true,
+      160,
+      200,
+    );
     for (let i = 0; i < 4; i++) {
-      const w = s * (.53 - .106 * i), h = s * (.23 + .186 * i);
+      const w = s * (0.53 - 0.106 * i),
+        h = s * (0.23 + 0.186 * i);
       const bAo = i === 0 ? 178 : 196;
       const tAo = 235;
-      box(x - w * .5, y + h, z - w * .5, w, s * .235, w, i % 2 ? 0x123344 : 0x154253, true, bAo, tAo);
-      box(x - w * .5, y + h + s * .235, z - w * .5, w, s * .04, w, 0x929cc4, false, 235, 255);
+      box(
+        x - w * 0.5,
+        y + h,
+        z - w * 0.5,
+        w,
+        s * 0.235,
+        w,
+        i % 2 ? 0x123344 : 0x154253,
+        true,
+        bAo,
+        tAo,
+      );
+      box(
+        x - w * 0.5,
+        y + h + s * 0.235,
+        z - w * 0.5,
+        w,
+        s * 0.04,
+        w,
+        0x929cc4,
+        false,
+        235,
+        255,
+      );
     }
   }
 
@@ -65,26 +134,59 @@ export function valley() {
     // Ground-contact AO at cabin base + soft overhang shadow under the eaves
     box(x, y, z, 4.5, 2.2, 3.5, 0x714143, false, 188, 178);
     for (let i = 0; i < 6; i++) {
-      box(x - .52 + .45 * i, y + 2.2 + .32 * i, z - .46, 5.54 - .9 * i, .34, 4.4, 0xd8d5e9, false, 224, 255);
+      box(
+        x - 0.52 + 0.45 * i,
+        y + 2.2 + 0.32 * i,
+        z - 0.46,
+        5.54 - 0.9 * i,
+        0.34,
+        4.4,
+        0xd8d5e9,
+        false,
+        224,
+        255,
+      );
     }
-    box(x + 3.34, y + 2.3, z + .65, .52, 2.13, .5, 0x4b3242, false, 190, 255);
-    box(x + 1.83, y, z + 3.51, .9, 1.74, .04, 0x311e29, false, 182, 235);
-    for (const dx of [.55, 3.07]) for (const j of [0, 1]) {
-      box(x + dx + j * .46, y + .78, z + 3.52, .39, .86, .06, 0xffab41);
-    }
-    box(x - .04, y + .73, z + 1.55, .1, .88, .94, 0xffab41);
+    box(
+      x + 3.34,
+      y + 2.3,
+      z + 0.65,
+      0.52,
+      2.13,
+      0.5,
+      0x4b3242,
+      false,
+      190,
+      255,
+    );
+    box(x + 1.83, y, z + 3.51, 0.9, 1.74, 0.04, 0x311e29, false, 182, 235);
+    for (const dx of [0.55, 3.07])
+      for (const j of [0, 1]) {
+        box(x + dx + j * 0.46, y + 0.78, z + 3.52, 0.39, 0.86, 0.06, 0xffab41);
+      }
+    box(x - 0.04, y + 0.73, z + 1.55, 0.1, 0.88, 0.94, 0xffab41);
   }
 
   const hill = (x, z) => {
-    const a = Math.abs(x + Math.sin(z * .13) * 4);
-    const shore = a - 6.5 + 2 * Math.sin(z * .24 + x * .31) + 1.3 * Math.cos(x * .67);
-    const near = .46 * shore + Math.sin(x * .39 + z * .31) + .85 * Math.cos(.73 * z);
-    const peaks = 18 + 7 * Math.cos(x * .092) + 5 * Math.sin(.21 * x + .26 * z) + 3 * Math.sin(.53 * x - .24 * z) + 2 * Math.cos(z * .76);
-    return Math.floor(Math.max(near, Math.min(peaks, (-z - 37) * .69)));
+    const a = Math.abs(x + Math.sin(z * 0.13) * 4);
+    const shore =
+      a - 6.5 + 2 * Math.sin(z * 0.24 + x * 0.31) + 1.3 * Math.cos(x * 0.67);
+    const near =
+      0.46 * shore + Math.sin(x * 0.39 + z * 0.31) + 0.85 * Math.cos(0.73 * z);
+    const peaks =
+      18 +
+      7 * Math.cos(x * 0.092) +
+      5 * Math.sin(0.21 * x + 0.26 * z) +
+      3 * Math.sin(0.53 * x - 0.24 * z) +
+      2 * Math.cos(z * 0.76);
+    return Math.floor(Math.max(near, Math.min(peaks, (-z - 37) * 0.69)));
   };
 
   // Precompute heights + deterministic RNG state in original order, then emit front-to-back for Early-Z.
-  const Z0 = -95, ZN = 103, X0 = -95, XN = 191;
+  const Z0 = -95,
+    ZN = 103,
+    X0 = -95,
+    XN = 191;
   const grid = new Int16Array(ZN * XN);
   const rockAlt = new Uint8Array(ZN * XN);
   const pineSize = new Float32Array(ZN * XN);
@@ -98,17 +200,25 @@ export function valley() {
       if (h < 0) continue;
       const idx = row + (x - X0);
       grid[idx] = h;
-      rockAlt[idx] = rnd() > .54 ? 1 : 0;
-      if (!pad && h < 10 && z > -44 && z < 5 && rnd() < .087 && !(x > 4 && x < 16 && z > -12)) {
+      rockAlt[idx] = rnd() > 0.54 ? 1 : 0;
+      if (
+        !pad &&
+        h < 10 &&
+        z > -44 &&
+        z < 5 &&
+        rnd() < 0.087 &&
+        !(x > 4 && x < 16 && z > -12)
+      ) {
         pineSize[idx] = 1.75 + rnd() * 3.85;
       }
     }
   }
-  const heightAt = (x, z) => (z < Z0 || z >= 8 || x < X0 || x > 95 ? -1 : grid[(z - Z0) * XN + (x - X0)]);
+  const heightAt = (x, z) =>
+    z < Z0 || z >= 8 || x < X0 || x > 95 ? -1 : grid[(z - Z0) * XN + (x - X0)];
   const cornerAo = (x, z, h, dx, dz) => {
     const s1 = heightAt(x + dx, z) > h ? 1 : 0;
     const s2 = heightAt(x, z + dz) > h ? 1 : 0;
-    const c = (s1 && s2) ? 1 : (heightAt(x + dx, z + dz) > h ? 1 : 0);
+    const c = s1 && s2 ? 1 : heightAt(x + dx, z + dz) > h ? 1 : 0;
     return AO[s1 + s2 + c];
   };
 
@@ -122,20 +232,45 @@ export function valley() {
     // Merge flat unoccluded runs where all 4 corners have full AO = 255; emit per-cell where AO varies.
     for (let x = -limit; x < limit;) {
       const h = grid[row + (x - X0)];
-      if (h < 0 || h > 5) { x++; continue; }
+      if (h < 0 || h > 5) {
+        x++;
+        continue;
+      }
       const a0 = cornerAo(x, z, h, -1, -1);
       const a1 = cornerAo(x, z, h, -1, 1);
       const a2 = cornerAo(x, z, h, 1, -1);
       const a3 = cornerAo(x, z, h, 1, 1);
       if (a0 === 255 && a1 === 255 && a2 === 255 && a3 === 255) {
         let x1 = x + 1;
-        while (x1 < limit && grid[row + (x1 - X0)] === h
-          && cornerAo(x1, z, h, -1, -1) === 255 && cornerAo(x1, z, h, -1, 1) === 255
-          && cornerAo(x1, z, h, 1, -1) === 255 && cornerAo(x1, z, h, 1, 1) === 255) x1++;
-        face(x, h + .21, z, 0, 0, 1, x1 - x, 0, 0, 0x9bb7d6, 1, 255, 255, 255, 255);
+        while (
+          x1 < limit &&
+          grid[row + (x1 - X0)] === h &&
+          cornerAo(x1, z, h, -1, -1) === 255 &&
+          cornerAo(x1, z, h, -1, 1) === 255 &&
+          cornerAo(x1, z, h, 1, -1) === 255 &&
+          cornerAo(x1, z, h, 1, 1) === 255
+        )
+          x1++;
+        face(
+          x,
+          h + 0.21,
+          z,
+          0,
+          0,
+          1,
+          x1 - x,
+          0,
+          0,
+          0x9bb7d6,
+          1,
+          255,
+          255,
+          255,
+          255,
+        );
         x = x1;
       } else {
-        face(x, h + .21, z, 0, 0, 1, 1, 0, 0, 0x9bb7d6, 1, a0, a1, a2, a3);
+        face(x, h + 0.21, z, 0, 0, 1, 1, 0, 0, 0x9bb7d6, 1, a0, a1, a2, a3);
         x++;
       }
     }
@@ -144,22 +279,44 @@ export function valley() {
     for (let x = -limit; x < limit;) {
       const h = grid[row + (x - X0)];
       const hf = h >= 0 ? heightAt(x, z + 1) : 0;
-      if (h < 0 || hf >= h) { x++; continue; }
-      const nf = hf >= 0 ? hf + .20 : -.45;
-      const sb = Math.max(h - .04, nf);
-      if (sb >= h + .21) { x++; continue; }
-      const bAo = hf >= 0 && sb <= nf + .02 ? 196 : 242;
+      if (h < 0 || hf >= h) {
+        x++;
+        continue;
+      }
+      const nf = hf >= 0 ? hf + 0.2 : -0.45;
+      const sb = Math.max(h - 0.04, nf);
+      if (sb >= h + 0.21) {
+        x++;
+        continue;
+      }
+      const bAo = hf >= 0 && sb <= nf + 0.02 ? 196 : 242;
       let x1 = x + 1;
       while (x1 < limit) {
         const h2 = grid[row + (x1 - X0)];
         if (h2 !== h) break;
         const hf2 = heightAt(x1, z + 1);
         if (hf2 >= h2) break;
-        const nf2 = hf2 >= 0 ? hf2 + .20 : -.45;
-        if (Math.max(h2 - .04, nf2) !== sb) break;
+        const nf2 = hf2 >= 0 ? hf2 + 0.2 : -0.45;
+        if (Math.max(h2 - 0.04, nf2) !== sb) break;
         x1++;
       }
-      face(x, sb, z + 1, x1 - x, 0, 0, 0, h + .21 - sb, 0, h > 10 ? 0xdcdafa : 0x9bb7d6, .67, bAo, bAo, 255, 255);
+      face(
+        x,
+        sb,
+        z + 1,
+        x1 - x,
+        0,
+        0,
+        0,
+        h + 0.21 - sb,
+        0,
+        h > 10 ? 0xdcdafa : 0x9bb7d6,
+        0.67,
+        bAo,
+        bAo,
+        255,
+        255,
+      );
       x = x1;
     }
 
@@ -168,10 +325,16 @@ export function valley() {
       const idx = row + (x - X0);
       const h = grid[idx];
       const hf = h >= 0 ? heightAt(x, z + 1) : 0;
-      if (h < 0 || hf >= h) { x++; continue; }
-      const nf = hf >= 0 ? hf + .20 : -.45;
-      const snowBot = h - .04;
-      if (nf >= snowBot) { x++; continue; }
+      if (h < 0 || hf >= h) {
+        x++;
+        continue;
+      }
+      const nf = hf >= 0 ? hf + 0.2 : -0.45;
+      const snowBot = h - 0.04;
+      if (nf >= snowBot) {
+        x++;
+        continue;
+      }
       const alt = rockAlt[idx];
       const bAo = hf >= 0 ? 172 : 200;
       let x1 = x + 1;
@@ -181,11 +344,27 @@ export function valley() {
         if (h2 !== h || rockAlt[idx2] !== alt) break;
         const hf2 = heightAt(x1, z + 1);
         if (hf2 >= h2) break;
-        const nf2 = hf2 >= 0 ? hf2 + .20 : -.45;
+        const nf2 = hf2 >= 0 ? hf2 + 0.2 : -0.45;
         if (nf2 !== nf) break;
         x1++;
       }
-      face(x, nf, z + 1, x1 - x, 0, 0, 0, snowBot - nf, 0, alt ? 0x384565 : 0x455172, .67, bAo, bAo, 232, 232);
+      face(
+        x,
+        nf,
+        z + 1,
+        x1 - x,
+        0,
+        0,
+        0,
+        snowBot - nf,
+        0,
+        alt ? 0x384565 : 0x455172,
+        0.67,
+        bAo,
+        bAo,
+        232,
+        232,
+      );
       x = x1;
     }
 
@@ -196,42 +375,117 @@ export function valley() {
       if (h < 0) continue;
       const rock = rockAlt[idx] ? 0x384565 : 0x455172;
       const snow = h > 10 ? 0xdcdafa : 0x9bb7d6;
-      const snowBot = h - .04;
-      const snowTop = h + .21;
+      const snowBot = h - 0.04;
+      const snowTop = h + 0.21;
 
       if (x >= -3) {
         const hl = heightAt(x - 1, z);
         if (hl < h) {
-          const nl = hl >= 0 ? hl + .20 : -.45;
+          const nl = hl >= 0 ? hl + 0.2 : -0.45;
           const bAo = hl >= 0 ? 172 : 200;
-          if (nl < snowBot) face(x, nl, z, 0, 0, 1, 0, snowBot - nl, 0, rock, .88, bAo, bAo, 232, 232);
+          if (nl < snowBot)
+            face(
+              x,
+              nl,
+              z,
+              0,
+              0,
+              1,
+              0,
+              snowBot - nl,
+              0,
+              rock,
+              0.88,
+              bAo,
+              bAo,
+              232,
+              232,
+            );
           const sb = Math.max(snowBot, nl);
-          if (sb < snowTop) face(x, sb, z, 0, 0, 1, 0, snowTop - sb, 0, snow, .88, 224, 224, 255, 255);
+          if (sb < snowTop)
+            face(
+              x,
+              sb,
+              z,
+              0,
+              0,
+              1,
+              0,
+              snowTop - sb,
+              0,
+              snow,
+              0.88,
+              224,
+              224,
+              255,
+              255,
+            );
         }
       }
 
       if (x <= 2) {
         const hr = heightAt(x + 1, z);
         if (hr < h) {
-          const nr = hr >= 0 ? hr + .20 : -.45;
+          const nr = hr >= 0 ? hr + 0.2 : -0.45;
           const bAo = hr >= 0 ? 172 : 200;
-          if (nr < snowBot) face(x + 1, nr, z, 0, snowBot - nr, 0, 0, 0, 1, rock, .46, bAo, 232, bAo, 232);
+          if (nr < snowBot)
+            face(
+              x + 1,
+              nr,
+              z,
+              0,
+              snowBot - nr,
+              0,
+              0,
+              0,
+              1,
+              rock,
+              0.46,
+              bAo,
+              232,
+              bAo,
+              232,
+            );
           const sb = Math.max(snowBot, nr);
-          if (sb < snowTop) face(x + 1, sb, z, 0, snowTop - sb, 0, 0, 0, 1, snow, .46, 224, 255, 224, 255);
+          if (sb < snowTop)
+            face(
+              x + 1,
+              sb,
+              z,
+              0,
+              snowTop - sb,
+              0,
+              0,
+              0,
+              1,
+              snow,
+              0.46,
+              224,
+              255,
+              224,
+              255,
+            );
         }
       }
 
       const ps = pineSize[idx];
-      if (ps > 0) pine(x + .5, h + .21, z + .5, ps);
+      if (ps > 0) pine(x + 0.5, h + 0.21, z + 0.5, ps);
     }
   }
 
   const vertCount = quads * 4;
   const vertices = new Uint8Array(buf, 0, quads * 64);
-  const indices = vertCount <= 65535 ? new Uint16Array(quads * 6) : new Uint32Array(quads * 6);
+  const indices =
+    vertCount <= 65535
+      ? new Uint16Array(quads * 6)
+      : new Uint32Array(quads * 6);
   for (let q = 0, i = 0, v = 0; q < quads; q++, i += 6, v += 4) {
-    indices[i] = v; indices[i + 1] = v + 1; indices[i + 2] = v + 2;
-    indices[i + 3] = v + 2; indices[i + 4] = v + 1; indices[i + 5] = v + 3;
+    indices[i] = v;
+    indices[i + 1] = v + 1;
+    indices[i + 2] = v + 2;
+    indices[i + 3] = v + 2;
+    indices[i + 4] = v + 1;
+    indices[i + 5] = v + 3;
   }
   return { vertices, indices, indexCount: quads * 6, vertCount, quads };
 }
@@ -255,7 +509,9 @@ void main(){
   gl_Position=vec4(p.xy*lens*vec2(resolution.y/resolution.x,1.),p.z*.9998-.2,p.z);
 }`;
 
-export const mountainFragment = common + `
+export const mountainFragment =
+  common +
+  `
 uniform float mirror;
 in vec3 rgb;
 in float ao;
@@ -302,7 +558,9 @@ void main(){
   pixel = vec4(c, 1.);
 }`;
 
-export const lake = common + `
+export const lake =
+  common +
+  `
 uniform sampler2D reflected;
 void main(){
   vec3 d = ray();

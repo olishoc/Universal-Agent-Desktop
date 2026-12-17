@@ -11,10 +11,12 @@ import { runVerifier } from "./verifiers.mjs";
 const RUN_ID_RE = /^[a-zA-Z0-9._-]{1,96}$/;
 
 function resolveRunDir(runsRoot, runId) {
-  if (!RUN_ID_RE.test(String(runId || ""))) throw Error("Invalid Quality Lab run id");
+  if (!RUN_ID_RE.test(String(runId || "")))
+    throw Error("Invalid Quality Lab run id");
   const base = resolve(runsRoot);
   const dir = resolve(base, runId);
-  if (!dir.startsWith(base + "/") && !dir.startsWith(base + "\\")) throw Error("Invalid run path");
+  if (!dir.startsWith(base + "/") && !dir.startsWith(base + "\\"))
+    throw Error("Invalid run path");
   return dir;
 }
 
@@ -36,11 +38,15 @@ export async function listLabRuns(runsRoot, limit = 20) {
     } catch {}
     const records = existsSync(resultsPath) ? loadRecords(resultsPath) : [];
     const summary = summarizeRun(records);
-    const s = await stat(existsSync(statePath) ? statePath : dir).catch(() => null);
+    const s = await stat(existsSync(statePath) ? statePath : dir).catch(
+      () => null,
+    );
     const models = [...new Set(records.map((r) => r.model).filter(Boolean))];
     const tasks = [...new Set(records.map((r) => r.taskId).filter(Boolean))];
     const configs = [...new Set(records.map((r) => r.config).filter(Boolean))];
-    const failedCount = records.filter((r) => !r.pass || r.modelError || r.evaluatorError).length;
+    const failedCount = records.filter(
+      (r) => !r.pass || r.modelError || r.evaluatorError,
+    ).length;
     runs.push({
       runId: e.name,
       dir,
@@ -49,7 +55,8 @@ export async function listLabRuns(runsRoot, limit = 20) {
       modified: s?.mtimeMs || 0,
       status: state?.status || (records.length ? "completed" : "empty"),
       stopReason: state?.stopReason || null,
-      engineRevision: state?.engineRevision || records[0]?.engineRevision || null,
+      engineRevision:
+        state?.engineRevision || records[0]?.engineRevision || null,
       split: state?.split || records[0]?.split || "dev",
       startedAt: state?.startedAt || records[0]?.startedAt || null,
       updatedAt: state?.updatedAt || records.at(-1)?.finishedAt || null,
@@ -99,7 +106,11 @@ export async function stopAfterCurrent(runsRoot, runId, clear = false) {
     await unlink(sentinel).catch(() => {});
     return { runId, stopRequested: false };
   }
-  await writeFile(sentinel, `Requested at ${new Date().toISOString()}\n`, "utf8");
+  await writeFile(
+    sentinel,
+    `Requested at ${new Date().toISOString()}\n`,
+    "utf8",
+  );
   return { runId, stopRequested: true };
 }
 
@@ -112,8 +123,11 @@ export async function recheckJob(runsRoot, runId, jobKey) {
   if (!rec) throw Error(`Job not found: ${jobKey}`);
   const task = TASKS.find((t) => t.id === rec.taskId);
   if (!task) throw Error(`Unknown task: ${rec.taskId}`);
-  const artDir = rec.artifactDir || (rec.artifacts?.[0] ? resolve(rec.artifacts[0], "..") : "");
-  if (!artDir || !existsSync(artDir)) throw Error("Archived artifacts directory unavailable for recheck");
+  const artDir =
+    rec.artifactDir ||
+    (rec.artifacts?.[0] ? resolve(rec.artifacts[0], "..") : "");
+  if (!artDir || !existsSync(artDir))
+    throw Error("Archived artifacts directory unavailable for recheck");
   const metaPath = join(artDir, "recheck-meta.json");
   let meta = { setupMeta: {}, replies: [] };
   if (existsSync(metaPath)) {
@@ -121,7 +135,13 @@ export async function recheckJob(runsRoot, runId, jobKey) {
       meta = JSON.parse(await readFile(metaPath, "utf8"));
     } catch {}
   }
-  const res = await runVerifier(task, artDir, meta.setupMeta || {}, meta.replies || [], artDir);
+  const res = await runVerifier(
+    task,
+    artDir,
+    meta.setupMeta || {},
+    meta.replies || [],
+    artDir,
+  );
   return {
     jobKey,
     taskId: rec.taskId,
@@ -132,7 +152,12 @@ export async function recheckJob(runsRoot, runId, jobKey) {
   };
 }
 
-export async function replayFailedRun({ repoRoot, runsRoot, runId, spawnFn = spawn }) {
+export async function replayFailedRun({
+  repoRoot,
+  runsRoot,
+  runId,
+  spawnFn = spawn,
+}) {
   const dir = resolveRunDir(runsRoot, runId);
   const resultsPath = join(dir, "results.jsonl");
   if (!existsSync(resultsPath)) throw Error("No results.jsonl to replay");

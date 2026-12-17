@@ -13,7 +13,12 @@
     "test": "node --test test/*.test.mjs",
     "smoke": "npm run build && node test/smoke.mjs",
     "dist:win": "npm run build && node scripts/package.mjs win32",
-    "dist:linux": "npm run build && node scripts/package.mjs linux"
+    "dist:linux": "npm run build && node scripts/package.mjs linux",
+    "format": "prettier --write .",
+    "lint": "biome lint",
+    "lint:size": "biome lint --only=complexity/noExcessiveLinesPerFunction --only=nursery/noExcessiveStatementsPerFunction",
+    "check": "prettier --check . && npm run lint",
+    "check:ci": "prettier --check . && npm run lint:size"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.9.1",
@@ -23,6 +28,7 @@
     "minimatch": "11.0.12"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@electron-internal/extract-zip": "1.0.1",
     "@electron/get": "5.1.0",
     "@fontsource-variable/inter": "5.3.1",

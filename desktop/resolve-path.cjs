@@ -17,7 +17,11 @@ const SKIP = new Set([
 
 // Bounded BFS fallback when a chat link names a bare filename (e.g. `review.mjs`)
 // or partial subpath (e.g. `desktop/review.mjs`) while cwd is a parent directory like /home/user.
-async function findRelativeFile(baseDir, relTarget, { maxDepth = 4, maxEntries = 2000 } = {}) {
+async function findRelativeFile(
+  baseDir,
+  relTarget,
+  { maxDepth = 4, maxEntries = 2000 } = {},
+) {
   const clean = String(relTarget || "")
     .trim()
     .replace(/:\d+(?::\d+)?$/, "")
@@ -48,7 +52,11 @@ async function findRelativeFile(baseDir, relTarget, { maxDepth = 4, maxEntries =
         return path.join(dir, name);
       }
       if (e.isDirectory() && depth < maxDepth) {
-        queue.push({ dir: path.join(dir, name), rel: childRel, depth: depth + 1 });
+        queue.push({
+          dir: path.join(dir, name),
+          rel: childRel,
+          depth: depth + 1,
+        });
       }
     }
   }

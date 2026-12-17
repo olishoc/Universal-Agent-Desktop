@@ -21,25 +21,25 @@ above: a dark machined breadboard with real lit glass instruments standing on it
   and switching model re-tints the room. You can tell which model is "in the room" without
   reading a label.
 
-  | Source | Colour | Character |
-  |---|---|---|
-  | Claude | 2900 K amber filament | warm, slightly soft |
-  | Gemini | 7200 K with a violet LED edge | cool, crisp |
-  | GPT | 5200 K neutral with a faint green phosphor | white, clinical |
-  | Local models | 1900 K ember | red-orange, dim |
+  | Source       | Colour                                     | Character           |
+  | ------------ | ------------------------------------------ | ------------------- |
+  | Claude       | 2900 K amber filament                      | warm, slightly soft |
+  | Gemini       | 7200 K with a violet LED edge              | cool, crisp         |
+  | GPT          | 5200 K neutral with a faint green phosphor | white, clinical     |
+  | Local models | 1900 K ember                               | red-orange, dim     |
 
 - **Every surface is an optical material**:
 
-  | UI part | Physical object | What you see |
-  |---|---|---|
-  | Sidebar, inspector, dock | thick frosted borosilicate slabs | visible edge thickness, bevel glints, soft shadow on the bench |
-  | Composer | an optical flat with a lens | the send button is a coated lens element with anti-reflection iridescence |
-  | Messages | thin acrylic plates | the left edge is a light guide glowing in the colour of the model that wrote it |
-  | Tool calls | small prisms | each tool family has a spectral signature (table below) |
-  | Context usage | a glass vessel | luminous liquid fills it; the readout says how full |
-  | Recalled memories | motes of light | they drift into the composer when a turn recalls them |
-  | Orchestration | extra lamps | one small coloured light per worker CLI |
-  | Permissions | an iris diaphragm | open = full access, stopped down = approvals required |
+  | UI part                  | Physical object                  | What you see                                                                    |
+  | ------------------------ | -------------------------------- | ------------------------------------------------------------------------------- |
+  | Sidebar, inspector, dock | thick frosted borosilicate slabs | visible edge thickness, bevel glints, soft shadow on the bench                  |
+  | Composer                 | an optical flat with a lens      | the send button is a coated lens element with anti-reflection iridescence       |
+  | Messages                 | thin acrylic plates              | the left edge is a light guide glowing in the colour of the model that wrote it |
+  | Tool calls               | small prisms                     | each tool family has a spectral signature (table below)                         |
+  | Context usage            | a glass vessel                   | luminous liquid fills it; the readout says how full                             |
+  | Recalled memories        | motes of light                   | they drift into the composer when a turn recalls them                           |
+  | Orchestration            | extra lamps                      | one small coloured light per worker CLI                                         |
+  | Permissions              | an iris diaphragm                | open = full access, stopped down = approvals required                           |
 
   Tool spectral signatures: read/search = cyan 490 nm, edit/write = amber 590 nm,
   shell = green 530 nm, web/browser = violet 420 nm, sub-agents = magenta, errors = deep red 650 nm.
@@ -106,7 +106,7 @@ Pixels far from any edge exit early, so this pass is almost free.
 Target: under 2 ms of GPU time on integrated graphics at 40 fps, and **0 % when idle and unfocused**.
 
 - **Adaptive resolution.** The background renders at 20–60 % of device pixels. The scale follows
-  *frame delivery* (raw rAF intervals against the display's refresh), not the engine's own pacing:
+  _frame delivery_ (raw rAF intervals against the display's refresh), not the engine's own pacing:
   it drops by 15 % when frames are being dropped and recovers in 6 % steps. Bench holes are
   anti-aliased against the current scale, so they stay clean when it drops. Measured on the Radeon
   8060S at DPR 2: it settles at 0.56 with no dropped frames.
@@ -202,27 +202,27 @@ Target: under 2 ms of GPU time on integrated graphics at 40 fps, and **0 % when 
 
 From the original request list. The left column is the request; the right is where it lives now.
 
-| Request | Where it lives |
-|---|---|
-| Claude / Gemini usable directly, continue from the last message | `desktop/cli.mjs` runs Claude Code / Antigravity per turn (stream-json). The handoff transcript carries the session across vendors; `--resume` / `--conversation` are reused when the same CLI continues. UI: model picker, start-deck continue buttons, the resume bar under a failed turn, `/continue`. |
-| Automatic semantic memory, never entered by hand | `desktop/memory.mjs`: local Model2Vec embeddings, captured after every reply and recalled by meaning. The Memory tab lists, forgets and clears; pinned notes are optional. |
-| Semantic session search | `engine.mjs` `vectorize`/`meaning`: Ctrl+K finds sessions by meaning. |
-| Parallel implementation in isolated git worktrees | `desktop/worktrees.mjs` (`implement_parallel` tool, Orchestrate on + Code mode). |
-| Integrated terminal, embedded browser preview | `ui/workspace.jsx` Dock (xterm + node-pty; WebContentsView browser with capture → attachment). |
-| Signed automatic updates | `desktop/updates.cjs` (ed25519 manifest, `release-public.pem`; set the feed under Connections). |
-| Sunflower lectures, installed simulation and lab software | `desktop/host.cjs` (lectures, apps, windows), `desktop/lab.mjs` (`lab_inventory`, `applications`, `window_view` tools). |
-| Orchestration as a mode, off by default | Top-strip Orchestrate toggle. Worker CLIs are chosen in Agents. |
-| Permissions off by default, one button to turn approvals on | Iris toggle (`prefs.ask`); CLI turns also respect it (`cli_turn` approval). |
-| See and show images, browser, usage understanding | Image tool results render inline (`pictures`); `browser_view`, `window_view` and `usage` tools. The readout strip and inspector show quotas. |
-| Web access | `web_read` tool (`lab.mjs`), the Web toggle in Connections. |
-| Nameless, no icon | Done in the UI. The exe icon is an unmarked glass tile. |
-| Work through usage limits, overnight (`/supergoal`) | `ui/supergoal.mjs` (pure scheduling: verdicts, limit waits, fallback model, pacing, time parsing, the round prompt) and `ui/supergoals.jsx` (15 s ticker, strip, dialog). Each round ends with `SUPERGOAL: CONTINUE / WAIT <min> / DONE / BLOCKED`. A limited model is retried every N minutes (a refused request costs no quota); ChatGPT's limit error carries no reset time, so the dialog also takes a start time. `keepAwake` (power-save blocker + no background throttling) while any goal is active. |
-| Parallel workers outside Git | `implement_parallel` tasks may each own one existing subfolder (`folder`), edited in place; overlaps are refused. Workers run 5–60 min; a worker that hits its limit reports `limited`. |
-| The model can show anything it makes | `ui/components.jsx` markdown: local images through the `pi-file:` protocol, paths and folders as links (with reveal), `.html/.svg/.pdf` and localhost links in the built-in browser (`host.allowFile` roots), runnable files only revealed. `recall_memory` tool for searching memory by meaning. |
-| Copy | Electron `clipboard` over IPC (`copy`); the renderer's clipboard permission is denied on purpose. |
-| Claude / Gemini narrate | CLI turns are stored with `segments`, so text and tool rows interleave; Claude text blocks get paragraph breaks; both CLIs are told to say what they do before tools. |
-| Background stays live | Settings → Appearance toggle (`prefs.live` → `liveBackground`). |
-| Desktop apps | `desktop/apps.cjs`: grouped catalog (Program Files and per-user installs, `C:\tools` zips, WinGet packages) plus an allowlist of Start Menu shortcuts. `lab_inventory` lists the command-line side (Octave, LTspice batch, KiCad CLI, Arduino CLI, VSPAERO, CalculiX, PrusaSlicer, CuraEngine, OpenSCAD, Inkscape, clang++, CMake, Godot console…). |
+| Request                                                         | Where it lives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Claude / Gemini usable directly, continue from the last message | `desktop/cli.mjs` runs Claude Code / Antigravity per turn (stream-json). The handoff transcript carries the session across vendors; `--resume` / `--conversation` are reused when the same CLI continues. UI: model picker, start-deck continue buttons, the resume bar under a failed turn, `/continue`.                                                                                                                                                                                                    |
+| Automatic semantic memory, never entered by hand                | `desktop/memory.mjs`: local Model2Vec embeddings, captured after every reply and recalled by meaning. The Memory tab lists, forgets and clears; pinned notes are optional.                                                                                                                                                                                                                                                                                                                                   |
+| Semantic session search                                         | `engine.mjs` `vectorize`/`meaning`: Ctrl+K finds sessions by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Parallel implementation in isolated git worktrees               | `desktop/worktrees.mjs` (`implement_parallel` tool, Orchestrate on + Code mode).                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Integrated terminal, embedded browser preview                   | `ui/workspace.jsx` Dock (xterm + node-pty; WebContentsView browser with capture → attachment).                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Signed automatic updates                                        | `desktop/updates.cjs` (ed25519 manifest, `release-public.pem`; set the feed under Connections).                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Sunflower lectures, installed simulation and lab software       | `desktop/host.cjs` (lectures, apps, windows), `desktop/lab.mjs` (`lab_inventory`, `applications`, `window_view` tools).                                                                                                                                                                                                                                                                                                                                                                                      |
+| Orchestration as a mode, off by default                         | Top-strip Orchestrate toggle. Worker CLIs are chosen in Agents.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Permissions off by default, one button to turn approvals on     | Iris toggle (`prefs.ask`); CLI turns also respect it (`cli_turn` approval).                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| See and show images, browser, usage understanding               | Image tool results render inline (`pictures`); `browser_view`, `window_view` and `usage` tools. The readout strip and inspector show quotas.                                                                                                                                                                                                                                                                                                                                                                 |
+| Web access                                                      | `web_read` tool (`lab.mjs`), the Web toggle in Connections.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Nameless, no icon                                               | Done in the UI. The exe icon is an unmarked glass tile.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Work through usage limits, overnight (`/supergoal`)             | `ui/supergoal.mjs` (pure scheduling: verdicts, limit waits, fallback model, pacing, time parsing, the round prompt) and `ui/supergoals.jsx` (15 s ticker, strip, dialog). Each round ends with `SUPERGOAL: CONTINUE / WAIT <min> / DONE / BLOCKED`. A limited model is retried every N minutes (a refused request costs no quota); ChatGPT's limit error carries no reset time, so the dialog also takes a start time. `keepAwake` (power-save blocker + no background throttling) while any goal is active. |
+| Parallel workers outside Git                                    | `implement_parallel` tasks may each own one existing subfolder (`folder`), edited in place; overlaps are refused. Workers run 5–60 min; a worker that hits its limit reports `limited`.                                                                                                                                                                                                                                                                                                                      |
+| The model can show anything it makes                            | `ui/components.jsx` markdown: local images through the `pi-file:` protocol, paths and folders as links (with reveal), `.html/.svg/.pdf` and localhost links in the built-in browser (`host.allowFile` roots), runnable files only revealed. `recall_memory` tool for searching memory by meaning.                                                                                                                                                                                                            |
+| Copy                                                            | Electron `clipboard` over IPC (`copy`); the renderer's clipboard permission is denied on purpose.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Claude / Gemini narrate                                         | CLI turns are stored with `segments`, so text and tool rows interleave; Claude text blocks get paragraph breaks; both CLIs are told to say what they do before tools.                                                                                                                                                                                                                                                                                                                                        |
+| Background stays live                                           | Settings → Appearance toggle (`prefs.live` → `liveBackground`).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Desktop apps                                                    | `desktop/apps.cjs`: grouped catalog (Program Files and per-user installs, `C:\tools` zips, WinGet packages) plus an allowlist of Start Menu shortcuts. `lab_inventory` lists the command-line side (Octave, LTspice batch, KiCad CLI, Arduino CLI, VSPAERO, CalculiX, PrusaSlicer, CuraEngine, OpenSCAD, Inkscape, clang++, CMake, Godot console…).                                                                                                                                                          |
 
 **New in this pass:**
 
@@ -294,13 +294,13 @@ From the original request list. The left column is the request; the right is whe
 
 ## 9. File map
 
-| File | Role |
-|---|---|
-| `ui/raylight.js` | WebGL2 light engine: background bench pass and foreground edge pass |
-| `ui/workspace.jsx` | Light component, start deck, dock (terminal and browser), connections, usage |
-| `ui/light.css` | Optical-bench materials and layout. Loaded after `style.css`, which holds the base layout |
-| `ui/app.jsx` | App shell, send/continue logic, top strip, readout strip |
-| `ui/components.jsx` | Transcript (plates, handoff dividers, tool prisms), picker, dialogs |
-| `ui/panels.jsx` | Inspector (Agents/Usage, Memory, Changes) and Settings |
-| `desktop/cli.mjs` | Claude Code / Antigravity as direct models |
-| `desktop/engine.mjs` | Pi SDK engine: runs, sessions, CLI runs, memory, search, stalled detection |
+| File                 | Role                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `ui/raylight.js`     | WebGL2 light engine: background bench pass and foreground edge pass                       |
+| `ui/workspace.jsx`   | Light component, start deck, dock (terminal and browser), connections, usage              |
+| `ui/light.css`       | Optical-bench materials and layout. Loaded after `style.css`, which holds the base layout |
+| `ui/app.jsx`         | App shell, send/continue logic, top strip, readout strip                                  |
+| `ui/components.jsx`  | Transcript (plates, handoff dividers, tool prisms), picker, dialogs                       |
+| `ui/panels.jsx`      | Inspector (Agents/Usage, Memory, Changes) and Settings                                    |
+| `desktop/cli.mjs`    | Claude Code / Antigravity as direct models                                                |
+| `desktop/engine.mjs` | Pi SDK engine: runs, sessions, CLI runs, memory, search, stalled detection                |

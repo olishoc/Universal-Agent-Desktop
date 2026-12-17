@@ -13,7 +13,7 @@ Use **Claude Code, Google Antigravity, ChatGPT and local models** in one desktop
 ## What it does
 
 - **One thread, many models.** Switch between Pi SDK models (ChatGPT, API keys, local OpenAI-compatible servers) and subscription CLIs (Claude Code, Antigravity) mid-conversation. Tool calls, results and status look the same for every provider.
-- **Adaptive reasoning.** Choose **Auto**: reasoning effort is re-chosen before *every* model request inside a task. High for planning, failures and loops, lower for mechanical steps such as running the check after an edit.
+- **Adaptive reasoning.** Choose **Auto**: reasoning effort is re-chosen before _every_ model request inside a task. High for planning, failures and loops, lower for mechanical steps such as running the check after an edit.
 - **Token economy.** Terse prose, compact worker reports, folding of old tool output into recoverable references (`recall_output`), version deltas for re-read files, cache-stable system prompts and 3-tier cold decay for very long sessions.
 - **Teams.** Orchestrate (reviews and parallel implementation in Git worktrees by Claude Code, Antigravity or parallel local workers) or Supervisor (a second model advises only when asked). Apply or release worktrees with one click.
 - **Goals.** `/goal` runs rounds until the model reports DONE. `/explore` keeps planning new work until you stop it.

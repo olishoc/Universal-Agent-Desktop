@@ -5,14 +5,17 @@ import { createInterface } from "node:readline";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture } from "./fixture.mjs";
-import { snapshot } from '../desktop/supervisor.mjs';
+import { snapshot } from "../desktop/supervisor.mjs";
 import { reviewerEnvironment } from "../desktop/review.mjs";
 
 function client(env) {
   const events = [],
     pending = new Map();
   let seq = 0;
-  const child = spawn(process.execPath, ["desktop/engine.mjs"], { env, stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(process.execPath, ["desktop/engine.mjs"], {
+    env,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
   const call = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = ++seq;
@@ -44,13 +47,29 @@ function client(env) {
     close: () => child.stdin.end(),
   };
 }
-test('supervisor context retains the task but omits hidden and binary data', () => {
-  const text = snapshot([
-    { role: 'system', content: 'private instructions' },
-    { role: 'user', content: [{ type: 'text', text: 'original task' }, { type: 'image', data: 'private image' }] },
-    { role: 'assistant', content: [{ type: 'thinking', thinking: 'private reasoning' }] },
-    { role: 'toolResult', content: [{ type: 'text', text: 'x'.repeat(30000) + 'recent result' }] },
-  ], 'plan', 2000);
+test("supervisor context retains the task but omits hidden and binary data", () => {
+  const text = snapshot(
+    [
+      { role: "system", content: "private instructions" },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "original task" },
+          { type: "image", data: "private image" },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "private reasoning" }],
+      },
+      {
+        role: "toolResult",
+        content: [{ type: "text", text: "x".repeat(30000) + "recent result" }],
+      },
+    ],
+    "plan",
+    2000,
+  );
   assert.ok(text.length <= 2000);
   assert.match(text, /original task/);
   assert.match(text, /recent result/);
@@ -74,11 +93,28 @@ test(
   { timeout: 30000 },
   async (t) => {
     const f = await fixture();
-    await mkdir(f.env.PI_CODING_AGENT_DIR,{recursive:true});
-    await writeFile(join(f.env.PI_CODING_AGENT_DIR,'models.json'),JSON.stringify({providers:{mock:{
-      baseUrl:`http://127.0.0.1:${f.port}/v1`,api:'openai-completions',apiKey:'fixture',
-      compat:{supportsReasoningEffort:true},models:[{id:'adaptive-test',reasoning:true,contextWindow:32768,maxTokens:2048}]
-    }}}));
+    await mkdir(f.env.PI_CODING_AGENT_DIR, { recursive: true });
+    await writeFile(
+      join(f.env.PI_CODING_AGENT_DIR, "models.json"),
+      JSON.stringify({
+        providers: {
+          mock: {
+            baseUrl: `http://127.0.0.1:${f.port}/v1`,
+            api: "openai-completions",
+            apiKey: "fixture",
+            compat: { supportsReasoningEffort: true },
+            models: [
+              {
+                id: "adaptive-test",
+                reasoning: true,
+                contextWindow: 32768,
+                maxTokens: 2048,
+              },
+            ],
+          },
+        },
+      }),
+    );
     const c = client(f.env);
     t.after(async () => {
       c.close();
@@ -94,7 +130,9 @@ test(
     const init = await call("init");
     assert.equal(init.home, f.home);
     assert.equal(init.agents.claude, true);
-    await assert.rejects(call("discover", { port: f.port, host: "example.com" }));
+    await assert.rejects(
+      call("discover", { port: f.port, host: "example.com" }),
+    );
     const local = await call("discover", { port: f.port });
     const model = local.models.find((m) => m.id === "studio-test")?.key;
     assert.ok(model, JSON.stringify(local));
@@ -115,28 +153,50 @@ test(
     assert.deepEqual(await call("search", { q: "streaming" }), [first.id]);
     await call("rename", { id: first.id, title: "Local test" });
     assert.equal((await call("load", { id: first.id })).title, "Local test");
-    const checkpoint = await call('run', { ...opts, prompt: 'checkpoint test' });
+    const checkpoint = await call("run", {
+      ...opts,
+      prompt: "checkpoint test",
+    });
     const from = events.length;
     // Exceed the local fixture's working window to trigger SDK auto-compaction.
-    await call('run', { ...opts, id: checkpoint.id, prompt: 'recent turn '.repeat(9000) });
-    const statuses = events.slice(from).filter(e => e.event === 'status').map(e => e.data);
+    await call("run", {
+      ...opts,
+      id: checkpoint.id,
+      prompt: "recent turn ".repeat(9000),
+    });
+    const statuses = events
+      .slice(from)
+      .filter((e) => e.event === "status")
+      .map((e) => e.data);
     assert.ok(statuses.includes(`Compacting · ${model}…`));
-    assert.ok(statuses.includes('Resuming…'), JSON.stringify(statuses));
+    assert.ok(statuses.includes("Resuming…"), JSON.stringify(statuses));
     const fork = await call("fork", { id: first.id });
     assert.notEqual(fork.id, first.id);
     assert.equal((await call("list")).length, 3);
-    const write = { ...opts, mode: 'code', ask:true,prompt: 'write test', id: fork.id };
+    const write = {
+      ...opts,
+      mode: "code",
+      ask: true,
+      prompt: "write test",
+      id: fork.id,
+    };
     const denied = await call("run", write);
     assert.ok(
       denied.rows.some((r) => r.failed && r.body.includes("denied")),
       JSON.stringify(denied),
     );
     await assert.rejects(readFile(join(init.base, "hello.md")));
-    assert.ok(events.some((e) => e.event === "approve" && e.data.tool === "write"));
+    assert.ok(
+      events.some((e) => e.event === "approve" && e.data.tool === "write"),
+    );
     c.allow(true);
     await call("run", write);
     assert.equal(await readFile(join(init.base, "hello.md"), "utf8"), "Hello!");
-    const read = await call("run", { ...opts, mode: "plan", prompt: "read test" });
+    const read = await call("run", {
+      ...opts,
+      mode: "plan",
+      prompt: "read test",
+    });
     assert.ok(
       read.rows.some((r) => r.role === "toolResult" && r.body === "Hello!"),
       JSON.stringify(read),
@@ -146,92 +206,193 @@ test(
         .at(-1)
         .tools.map((t) => t.function.name)
         .sort(),
-      ['find','grep','lab_inventory','locate_symbol','ls','project_map','read','recall_memory','usage'],
+      [
+        "find",
+        "grep",
+        "lab_inventory",
+        "locate_symbol",
+        "ls",
+        "project_map",
+        "read",
+        "recall_memory",
+        "usage",
+      ],
     );
-    const supervisor = local.models.find(m => m.id === 'studio-wise').key;
-    const supervised = { ...opts, supervisor, mode: 'plan', id: read.id, prompt: 'ask_supervisor test' };
-    await assert.rejects(call('run', { ...supervised, orchestration: true }), /Supervisor requires/);
-    await assert.rejects(call('run', { ...supervised, supervisor: model }), /Supervisor requires/);
+    const supervisor = local.models.find((m) => m.id === "studio-wise").key;
+    const supervised = {
+      ...opts,
+      supervisor,
+      mode: "plan",
+      id: read.id,
+      prompt: "ask_supervisor test",
+    };
+    await assert.rejects(
+      call("run", { ...supervised, orchestration: true }),
+      /Supervisor requires/,
+    );
+    await assert.rejects(
+      call("run", { ...supervised, supervisor: model }),
+      /Supervisor requires/,
+    );
     c.allow(false);
     const before = f.requests.length;
-    await call('run', { ...supervised, ask: true });
-    assert.ok(events.some(e => e.event === 'approve' && e.data.tool === 'ask_supervisor'));
-    assert.ok(!f.requests.slice(before).some(r => r.model === 'studio-wise'));
+    await call("run", { ...supervised, ask: true });
+    assert.ok(
+      events.some(
+        (e) => e.event === "approve" && e.data.tool === "ask_supervisor",
+      ),
+    );
+    assert.ok(!f.requests.slice(before).some((r) => r.model === "studio-wise"));
     c.allow(true);
-    await call('run', supervised);
+    await call("run", supervised);
     const advice = f.requests.at(-2);
-    assert.equal(advice.model, 'studio-wise');
+    assert.equal(advice.model, "studio-wise");
     assert.equal(advice.tools?.length || 0, 0);
-    for (const text of ['Use Bun', 'read test', 'Hello!', 'ask_supervisor test', 'What should I verify?'])
+    for (const text of [
+      "Use Bun",
+      "read test",
+      "Hello!",
+      "ask_supervisor test",
+      "What should I verify?",
+    ])
       assert.ok(JSON.stringify(advice.messages).includes(text), text);
-    assert.equal(f.requests.at(-1).model, 'studio-test');
-    assert.match(JSON.stringify(f.requests.at(-1).messages.at(-1)), /Verify the file contents/);
+    assert.equal(f.requests.at(-1).model, "studio-test");
+    assert.match(
+      JSON.stringify(f.requests.at(-1).messages.at(-1)),
+      /Verify the file contents/,
+    );
     const review = await call("run", {
       ...opts,
       mode: "plan",
-      orchestration:true,agents: ['claude','gemini'],
+      orchestration: true,
+      agents: ["claude", "gemini"],
       prompt: "consult test",
     });
     assert.ok(
-      review.rows.some((r) => r.body?.includes("claude plan") && r.body.includes("gemini plan")),
+      review.rows.some(
+        (r) =>
+          r.body?.includes("claude plan") && r.body.includes("gemini plan"),
+      ),
       JSON.stringify(review),
     );
-    assert.equal(events.filter((e) => e.event === "review" && e.data.status === "done").length, 2);
+    assert.equal(
+      events.filter((e) => e.event === "review" && e.data.status === "done")
+        .length,
+      2,
+    );
     {
-    let before=f.requests.length;
-    const recovered=await call('run',{...opts,prompt:'silent test'});
-    assert.equal(f.requests.length-before,2,JSON.stringify(recovered.rows.at(-1)));
-    assert.match(recovered.rows.at(-1).body,/Streaming/);
-    assert.equal(recovered.rows.filter(r=>r.role==='user').length,1);
-    before=f.requests.length;
-    const exhausted=await call('run',{...opts,prompt:'always silent'});
-    assert.equal(f.requests.length-before,2);
-    assert.match(exhausted.rows.at(-1).error,/Output limit/);
+      let before = f.requests.length;
+      const recovered = await call("run", { ...opts, prompt: "silent test" });
+      assert.equal(
+        f.requests.length - before,
+        2,
+        JSON.stringify(recovered.rows.at(-1)),
+      );
+      assert.match(recovered.rows.at(-1).body, /Streaming/);
+      assert.equal(recovered.rows.filter((r) => r.role === "user").length, 1);
+      before = f.requests.length;
+      const exhausted = await call("run", { ...opts, prompt: "always silent" });
+      assert.equal(f.requests.length - before, 2);
+      assert.match(exhausted.rows.at(-1).error, /Output limit/);
     }
-    const smart={...opts,mode:'plan',adaptive:true,optimize:true,prompt:'read test',autoMemory:false};
-    await writeFile(join(init.base,'hello.md'),'R'.repeat(4200));
-    const trace1=await call('run',smart);
-    const trace2=await call('run',{...smart,id:trace1.id});
+    const smart = {
+      ...opts,
+      mode: "plan",
+      adaptive: true,
+      optimize: true,
+      prompt: "read test",
+      autoMemory: false,
+    };
+    await writeFile(join(init.base, "hello.md"), "R".repeat(4200));
+    const trace1 = await call("run", smart);
+    const trace2 = await call("run", { ...smart, id: trace1.id });
     // Prefix stability: the second turn re-sends the first turn's messages byte-identically (cache hit),
     // instead of folding the older duplicate read and re-billing the whole context.
-    const firstTurn=f.requests.at(-3).messages, last=f.requests.at(-1).messages;
-    assert.equal(JSON.stringify(last.slice(0,firstTurn.length)),JSON.stringify(firstTurn));
-    assert.equal(trace2.rows.filter(r=>r.inference).length,4);
-    const restored=await call('load',{id:trace2.id});
-    assert.equal(restored.rows.filter(r=>r.body?.includes('R'.repeat(4200))).length,2);
-    const dynamic=await call('run',{...smart,model:'mock/adaptive-test',level:'medium'});
-    assert.deepEqual(dynamic.rows.filter(r=>r.inference).map(r=>r.inference.level),['medium','high']);
-    assert.deepEqual(f.requests.slice(-2).map(r=>r.reasoning_effort),['medium','high']);
-    const beforeCut=f.requests.length;
-    const cut=await call('run',{...opts,mode:'code',prompt:'truncated write test',autoMemory:false});
-    assert.match(cut.rows.at(-1).error,/Loop guard: write hit the output limit twice/);
-    assert.equal(f.requests.length-beforeCut,2);
-    assert.match(JSON.stringify(f.requests.at(-1).messages),/small first module/);
-    await assert.rejects(readFile(join(init.base,'partial.txt')), {code:'ENOENT'});
-    const startCount=f.requests.length;
-    const loop=await call('run',{...opts,mode:'plan',prompt:'loop guard test',autoMemory:false});
-    assert.match(loop.rows.at(-1).error,/Loop guard: read/);
-    assert.equal(f.requests.length-startCount,5);
-    assert.match(JSON.stringify(f.requests.at(-1).messages),/Loop warning/);
+    const firstTurn = f.requests.at(-3).messages,
+      last = f.requests.at(-1).messages;
+    assert.equal(
+      JSON.stringify(last.slice(0, firstTurn.length)),
+      JSON.stringify(firstTurn),
+    );
+    assert.equal(trace2.rows.filter((r) => r.inference).length, 4);
+    const restored = await call("load", { id: trace2.id });
+    assert.equal(
+      restored.rows.filter((r) => r.body?.includes("R".repeat(4200))).length,
+      2,
+    );
+    const dynamic = await call("run", {
+      ...smart,
+      model: "mock/adaptive-test",
+      level: "medium",
+    });
+    assert.deepEqual(
+      dynamic.rows.filter((r) => r.inference).map((r) => r.inference.level),
+      ["medium", "high"],
+    );
+    assert.deepEqual(
+      f.requests.slice(-2).map((r) => r.reasoning_effort),
+      ["medium", "high"],
+    );
+    const beforeCut = f.requests.length;
+    const cut = await call("run", {
+      ...opts,
+      mode: "code",
+      prompt: "truncated write test",
+      autoMemory: false,
+    });
+    assert.match(
+      cut.rows.at(-1).error,
+      /Loop guard: write hit the output limit twice/,
+    );
+    assert.equal(f.requests.length - beforeCut, 2);
+    assert.match(
+      JSON.stringify(f.requests.at(-1).messages),
+      /small first module/,
+    );
+    await assert.rejects(readFile(join(init.base, "partial.txt")), {
+      code: "ENOENT",
+    });
+    const startCount = f.requests.length;
+    const loop = await call("run", {
+      ...opts,
+      mode: "plan",
+      prompt: "loop guard test",
+      autoMemory: false,
+    });
+    assert.match(loop.rows.at(-1).error, /Loop guard: read/);
+    assert.equal(f.requests.length - startCount, 5);
+    assert.match(JSON.stringify(f.requests.at(-1).messages), /Loop warning/);
     const wait = call("run", { ...opts, prompt: "wait test" });
     await new Promise((r) => setTimeout(r, 180));
     await assert.rejects(call("run", opts), /Finish/);
-    const other=await call('run',{...opts,prompt:'other session',runId:'second',mode:'code',agents:['claude']});assert.match(other.rows.at(-1).body,/Streaming/);assert.ok(!f.requests.at(-1).tools.some(t=>t.function.name==='consult'));
-    await call('stop');await wait;
-    const n=events.filter(e=>e.event==='approve').length;
-    await call('run',{...write,ask:false});assert.equal(events.filter(e=>e.event==='approve').length,n);
+    const other = await call("run", {
+      ...opts,
+      prompt: "other session",
+      runId: "second",
+      mode: "code",
+      agents: ["claude"],
+    });
+    assert.match(other.rows.at(-1).body, /Streaming/);
+    assert.ok(
+      !f.requests.at(-1).tools.some((t) => t.function.name === "consult"),
+    );
+    await call("stop");
+    await wait;
+    const n = events.filter((e) => e.event === "approve").length;
+    await call("run", { ...write, ask: false });
+    assert.equal(events.filter((e) => e.event === "approve").length, n);
   },
 );
 
 test(
-  'supervisor supports CLI models (Claude Code and Antigravity)',
+  "supervisor supports CLI models (Claude Code and Antigravity)",
   { timeout: 30000 },
   async (t) => {
     const f = await fixture();
-    const claudeLog = join(f.home, 'claude-sup.json');
-    const agyLog = join(f.home, 'agy-sup.json');
+    const claudeLog = join(f.home, "claude-sup.json");
+    const agyLog = join(f.home, "agy-sup.json");
     await writeFile(
-      join(f.home, 'bin', 'claude'),
+      join(f.home, "bin", "claude"),
       `#!${process.execPath}
 const fs = require('node:fs');
 let stdin = '';
@@ -249,7 +410,7 @@ process.stdin.on('end', () => {
       { mode: 0o755 },
     );
     await writeFile(
-      join(f.home, 'bin', 'agy'),
+      join(f.home, "bin", "agy"),
       `#!${process.execPath}
 const fs = require('node:fs');
 const argv = process.argv.slice(2);
@@ -276,40 +437,93 @@ console.log(JSON.stringify({
       await f.close();
     });
     const { call, events } = c;
-    const init = await call('init');
-    assert.ok(init.models.some(m => m.key === 'claude-code/opus'));
-    assert.ok(init.models.some(m => m.key === 'antigravity/gemini-4-neon-high'));
-    const local = await call('discover', { port: f.port });
-    const worker = local.models.find(m => m.id === 'studio-test').key;
-    const base = { cwd: init.base, mode: 'plan', model: worker, level: 'off', instructions: 'Check bounds', ask: false };
+    const init = await call("init");
+    assert.ok(init.models.some((m) => m.key === "claude-code/opus"));
+    assert.ok(
+      init.models.some((m) => m.key === "antigravity/gemini-4-neon-high"),
+    );
+    const local = await call("discover", { port: f.port });
+    const worker = local.models.find((m) => m.id === "studio-test").key;
+    const base = {
+      cwd: init.base,
+      mode: "plan",
+      model: worker,
+      level: "off",
+      instructions: "Check bounds",
+      ask: false,
+    };
 
     // Approval denial prevents invoking the CLI supervisor.
     c.allow(false);
-    await call('run', { ...base, ask: true, supervisor: 'claude-code/opus', prompt: 'ask_supervisor test' });
-    assert.ok(events.some(e => e.event === 'approve' && e.data.tool === 'ask_supervisor' && e.data.args.cli === true));
-    await assert.rejects(readFile(claudeLog, 'utf8'));
+    await call("run", {
+      ...base,
+      ask: true,
+      supervisor: "claude-code/opus",
+      prompt: "ask_supervisor test",
+    });
+    assert.ok(
+      events.some(
+        (e) =>
+          e.event === "approve" &&
+          e.data.tool === "ask_supervisor" &&
+          e.data.args.cli === true,
+      ),
+    );
+    await assert.rejects(readFile(claudeLog, "utf8"));
 
     // Claude Code supervisor receives read-only flags, no persistence, context and question.
     c.allow(true);
-    const claudeRun = await call('run', { ...base, supervisor: 'claude-code/opus', prompt: 'ask_supervisor test' });
-    const claudeCall = JSON.parse(await readFile(claudeLog, 'utf8'));
-    assert.ok(claudeCall.argv.includes('--no-session-persistence'));
-    assert.ok(claudeCall.argv.includes('--model') && claudeCall.argv[claudeCall.argv.indexOf('--model') + 1] === 'opus');
-    assert.ok(claudeCall.argv.includes('--tools') && claudeCall.argv[claudeCall.argv.indexOf('--tools') + 1] === '');
+    const claudeRun = await call("run", {
+      ...base,
+      supervisor: "claude-code/opus",
+      prompt: "ask_supervisor test",
+    });
+    const claudeCall = JSON.parse(await readFile(claudeLog, "utf8"));
+    assert.ok(claudeCall.argv.includes("--no-session-persistence"));
+    assert.ok(
+      claudeCall.argv.includes("--model") &&
+        claudeCall.argv[claudeCall.argv.indexOf("--model") + 1] === "opus",
+    );
+    assert.ok(
+      claudeCall.argv.includes("--tools") &&
+        claudeCall.argv[claudeCall.argv.indexOf("--tools") + 1] === "",
+    );
     assert.match(claudeCall.stdin, /Check bounds/);
     assert.match(claudeCall.stdin, /What should I verify\?/);
-    assert.match(JSON.stringify(f.requests.at(-1).messages.at(-1)), /Claude supervisor advice: check edge cases/);
+    assert.match(
+      JSON.stringify(f.requests.at(-1).messages.at(-1)),
+      /Claude supervisor advice: check edge cases/,
+    );
 
     // Antigravity supervisor receives plan mode, disabled slash commands, model ID, context and question.
-    await call('run', { ...base, id: claudeRun.id, supervisor: 'antigravity/gemini-4-neon-high', prompt: 'ask_supervisor test' });
-    const agyCall = JSON.parse(await readFile(agyLog, 'utf8'));
-    assert.ok(agyCall.argv.includes('--mode') && agyCall.argv[agyCall.argv.indexOf('--mode') + 1] === 'plan');
-    assert.ok(agyCall.argv.includes('--disable-slash-commands'));
-    assert.ok(agyCall.argv.includes('--model') && agyCall.argv[agyCall.argv.indexOf('--model') + 1] === 'gemini-4-neon-high');
-    assert.ok(agyCall.argv.includes('--input-format') && agyCall.argv[agyCall.argv.indexOf('--input-format') + 1] === 'stream-json');
+    await call("run", {
+      ...base,
+      id: claudeRun.id,
+      supervisor: "antigravity/gemini-4-neon-high",
+      prompt: "ask_supervisor test",
+    });
+    const agyCall = JSON.parse(await readFile(agyLog, "utf8"));
+    assert.ok(
+      agyCall.argv.includes("--mode") &&
+        agyCall.argv[agyCall.argv.indexOf("--mode") + 1] === "plan",
+    );
+    assert.ok(agyCall.argv.includes("--disable-slash-commands"));
+    assert.ok(
+      agyCall.argv.includes("--model") &&
+        agyCall.argv[agyCall.argv.indexOf("--model") + 1] ===
+          "gemini-4-neon-high",
+    );
+    assert.ok(
+      agyCall.argv.includes("--input-format") &&
+        agyCall.argv[agyCall.argv.indexOf("--input-format") + 1] ===
+          "stream-json",
+    );
     const agyContent = JSON.parse(agyCall.stdin.trim()).message.content;
     assert.match(agyContent, /Check bounds/);
     assert.match(agyContent, /What should I verify\?/);
-    assert.match(JSON.stringify(f.requests.at(-1).messages.at(-1)), /Antigravity supervisor advice: verify invariants/);
+    assert.match(
+      JSON.stringify(f.requests.at(-1).messages.at(-1)),
+      /Antigravity supervisor advice: verify invariants/,
+    );
   },
 );

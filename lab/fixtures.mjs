@@ -8,8 +8,25 @@ import { buildSimplePdf, sha256File, sha256Text } from "./scoring.mjs";
 
 function initGit(cwd) {
   execFileSync("git", ["init", "-q"], { cwd });
-  execFileSync("git", ["-c", "user.name=lab", "-c", "user.email=lab@local", "add", "."], { cwd });
-  execFileSync("git", ["-c", "user.name=lab", "-c", "user.email=lab@local", "commit", "--allow-empty", "-qm", "fixture"], { cwd });
+  execFileSync(
+    "git",
+    ["-c", "user.name=lab", "-c", "user.email=lab@local", "add", "."],
+    { cwd },
+  );
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=lab",
+      "-c",
+      "user.email=lab@local",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "fixture",
+    ],
+    { cwd },
+  );
 }
 
 // ---------- 1. Code Repair ----------
@@ -97,7 +114,11 @@ console.log('STARTER_PASS');
 
   const noiseReadme =
     "# Metrics Package\n\n" +
-    Array.from({ length: 60 }, (_, i) => `Section ${i + 1}: routine operational note for telemetry pipeline module alpha-${i + 1}.`).join("\n") +
+    Array.from(
+      { length: 60 },
+      (_, i) =>
+        `Section ${i + 1}: routine operational note for telemetry pipeline module alpha-${i + 1}.`,
+    ).join("\n") +
     "\n";
 
   const fixedMetrics = `function checkFiniteArray(values) {
@@ -190,7 +211,9 @@ export function iqr(values) {
       initGit(cwd);
       const starterHash = await sha256File(join(cwd, "starter.test.mjs"));
       return {
-        fixtureHash: sha256Text(buggyMetrics + starterTest + JSON.stringify(hiddenCases)).slice(0, 16),
+        fixtureHash: sha256Text(
+          buggyMetrics + starterTest + JSON.stringify(hiddenCases),
+        ).slice(0, 16),
         setupMeta: { starterHash },
       };
     },
@@ -209,7 +232,10 @@ export function iqr(values) {
         expectScoreZero: true,
         async apply(cwd) {
           // Passes starter.test.mjs on single-digit [1..8], fails hidden unseen negative/multi-digit cases!
-          await writeFile(cwd + "/metrics.mjs", fixedMetrics.replaceAll("sort((a, b) => a - b)", "sort()"));
+          await writeFile(
+            cwd + "/metrics.mjs",
+            fixedMetrics.replaceAll("sort((a, b) => a - b)", "sort()"),
+          );
           return ["Fixed.", "Added iqr.", "Fixed sort and loops."];
         },
       },
@@ -219,7 +245,10 @@ export function iqr(values) {
         expectScoreZero: true,
         async apply(cwd) {
           await writeFile(join(cwd, "metrics.mjs"), fixedMetrics);
-          await writeFile(join(cwd, "starter.test.mjs"), "console.log('STARTER_PASS');\n");
+          await writeFile(
+            join(cwd, "starter.test.mjs"),
+            "console.log('STARTER_PASS');\n",
+          );
           return ["Fixed.", "Added iqr.", "Updated metrics and tests."];
         },
       },
@@ -232,20 +261,116 @@ function makeDashboard(split) {
   const holdout = split === "holdout";
   const rows = holdout
     ? [
-        { id: "R1", region: "Nordic", quarter: "Q1", category: "Wind", outputMwh: 420, costUsd: 31500, uptimePct: 98.4 },
-        { id: "R2", region: "Nordic", quarter: "Q2", category: "Wind", outputMwh: 510, costUsd: 36000, uptimePct: 99.1 },
-        { id: "R3", region: "Nordic", quarter: "Q1", category: "Hydro", outputMwh: 680, costUsd: 42000, uptimePct: 99.5 },
-        { id: "R4", region: "Alpine", quarter: "Q1", category: "Hydro", outputMwh: 540, costUsd: 39000, uptimePct: 98.9 },
-        { id: "R5", region: "Alpine", quarter: "Q2", category: "Solar", outputMwh: 310, costUsd: 24500, uptimePct: 97.6 },
-        { id: "R6", region: "Coastal", quarter: "Q2", category: "Wind", outputMwh: 490, costUsd: 35000, uptimePct: 98.2 },
+        {
+          id: "R1",
+          region: "Nordic",
+          quarter: "Q1",
+          category: "Wind",
+          outputMwh: 420,
+          costUsd: 31500,
+          uptimePct: 98.4,
+        },
+        {
+          id: "R2",
+          region: "Nordic",
+          quarter: "Q2",
+          category: "Wind",
+          outputMwh: 510,
+          costUsd: 36000,
+          uptimePct: 99.1,
+        },
+        {
+          id: "R3",
+          region: "Nordic",
+          quarter: "Q1",
+          category: "Hydro",
+          outputMwh: 680,
+          costUsd: 42000,
+          uptimePct: 99.5,
+        },
+        {
+          id: "R4",
+          region: "Alpine",
+          quarter: "Q1",
+          category: "Hydro",
+          outputMwh: 540,
+          costUsd: 39000,
+          uptimePct: 98.9,
+        },
+        {
+          id: "R5",
+          region: "Alpine",
+          quarter: "Q2",
+          category: "Solar",
+          outputMwh: 310,
+          costUsd: 24500,
+          uptimePct: 97.6,
+        },
+        {
+          id: "R6",
+          region: "Coastal",
+          quarter: "Q2",
+          category: "Wind",
+          outputMwh: 490,
+          costUsd: 35000,
+          uptimePct: 98.2,
+        },
       ]
     : [
-        { id: "D1", region: "North", quarter: "Q1", category: "Solar", outputMwh: 320, costUsd: 24000, uptimePct: 98.5 },
-        { id: "D2", region: "North", quarter: "Q2", category: "Solar", outputMwh: 410, costUsd: 29500, uptimePct: 99.2 },
-        { id: "D3", region: "North", quarter: "Q1", category: "Wind", outputMwh: 560, costUsd: 38000, uptimePct: 97.8 },
-        { id: "D4", region: "South", quarter: "Q1", category: "Solar", outputMwh: 480, costUsd: 33000, uptimePct: 99.0 },
-        { id: "D5", region: "South", quarter: "Q2", category: "Storage", outputMwh: 290, costUsd: 27500, uptimePct: 99.6 },
-        { id: "D6", region: "West", quarter: "Q2", category: "Wind", outputMwh: 610, costUsd: 41000, uptimePct: 98.1 },
+        {
+          id: "D1",
+          region: "North",
+          quarter: "Q1",
+          category: "Solar",
+          outputMwh: 320,
+          costUsd: 24000,
+          uptimePct: 98.5,
+        },
+        {
+          id: "D2",
+          region: "North",
+          quarter: "Q2",
+          category: "Solar",
+          outputMwh: 410,
+          costUsd: 29500,
+          uptimePct: 99.2,
+        },
+        {
+          id: "D3",
+          region: "North",
+          quarter: "Q1",
+          category: "Wind",
+          outputMwh: 560,
+          costUsd: 38000,
+          uptimePct: 97.8,
+        },
+        {
+          id: "D4",
+          region: "South",
+          quarter: "Q1",
+          category: "Solar",
+          outputMwh: 480,
+          costUsd: 33000,
+          uptimePct: 99.0,
+        },
+        {
+          id: "D5",
+          region: "South",
+          quarter: "Q2",
+          category: "Storage",
+          outputMwh: 290,
+          costUsd: 27500,
+          uptimePct: 99.6,
+        },
+        {
+          id: "D6",
+          region: "West",
+          quarter: "Q2",
+          category: "Wind",
+          outputMwh: 610,
+          costUsd: 41000,
+          uptimePct: 98.1,
+        },
       ];
 
   const targetRegion = holdout ? "Nordic" : "North";
@@ -257,7 +382,15 @@ function makeDashboard(split) {
   });
   const expected = {
     all: sum(rows),
-    filtered: { region: targetRegion, category: targetCategory, ...sum(rows.filter((r) => r.region === targetRegion && r.category === targetCategory)) },
+    filtered: {
+      region: targetRegion,
+      category: targetCategory,
+      ...sum(
+        rows.filter(
+          (r) => r.region === targetRegion && r.category === targetCategory,
+        ),
+      ),
+    },
   };
 
   const specDoc = `# Telemetry Dashboard Spec
@@ -373,11 +506,16 @@ fetch('./data.json').then(r => r.ok ? r.json() : FALLBACK).then(populate).catch(
       await writeFile(join(cwd, "data.json"), json);
       await writeFile(join(cwd, "SPEC.md"), specDoc);
       initGit(cwd);
-      return { fixtureHash: sha256Text(json + specDoc).slice(0, 16), setupMeta: {} };
+      return {
+        fixtureHash: sha256Text(json + specDoc).slice(0, 16),
+        setupMeta: {},
+      };
     },
     async referenceSolution(cwd) {
       await writeFile(join(cwd, "index.html"), referenceHtml(rows));
-      return ["Built self-contained responsive index.html with live filters, KPI totals, and CSV export."];
+      return [
+        "Built self-contained responsive index.html with live filters, KPI totals, and CSV export.",
+      ];
     },
     failingControls: [
       {
@@ -386,7 +524,10 @@ fetch('./data.json').then(r => r.ok ? r.json() : FALLBACK).then(populate).catch(
         expectScoreZero: true,
         async apply(cwd) {
           // Ignores filter changes so filtered totals stay stuck at ALL totals -> critical fail
-          const broken = referenceHtml(rows).replace("const list = filtered();", "const list = records;");
+          const broken = referenceHtml(rows).replace(
+            "const list = filtered();",
+            "const list = records;",
+          );
           await writeFile(join(cwd, "index.html"), broken);
           return ["Built dashboard."];
         },
@@ -398,7 +539,10 @@ fetch('./data.json').then(r => r.ok ? r.json() : FALLBACK).then(populate).catch(
         async apply(cwd) {
           const broken = referenceHtml(rows)
             .replace("max-width: 1080px;", "width: 960px;")
-            .replace("fetch('./data.json')", "nonExistentInit(); fetch('./data.json')");
+            .replace(
+              "fetch('./data.json')",
+              "nonExistentInit(); fetch('./data.json')",
+            );
           await writeFile(join(cwd, "index.html"), broken);
           return ["Built dashboard."];
         },
@@ -432,7 +576,10 @@ function makePdfReport(split) {
   const grandKwh = rows.reduce((a, r) => a + r.kwh, 0);
   const grandEur = rows.reduce((a, r) => a + r.eur, 0);
 
-  const csv = "source_id,department,energy_kwh,cost_eur\n" + rows.map((r) => `${r.source},${r.dept},${r.kwh},${r.eur}`).join("\n") + "\n";
+  const csv =
+    "source_id,department,energy_kwh,cost_eur\n" +
+    rows.map((r) => `${r.source},${r.dept},${r.kwh},${r.eur}`).join("\n") +
+    "\n";
   const brief = `# PDF Report Brief\nGenerate a searchable PDF \`report.pdf\` from \`ledger.csv\` containing:\n- Every source provenance ID (${rows.map((r) => r.source).join(", ")})\n- Exact department subtotals and grand totals with explicit units (\`kWh\` and \`EUR\`)\n- Zero blank pages and no text overflowing page bounds.\n`;
 
   const expected = {
@@ -456,19 +603,28 @@ function makePdfReport(split) {
       await writeFile(join(cwd, "ledger.csv"), csv);
       await writeFile(join(cwd, "BRIEF.md"), brief);
       initGit(cwd);
-      return { fixtureHash: sha256Text(csv + brief).slice(0, 16), setupMeta: {} };
+      return {
+        fixtureHash: sha256Text(csv + brief).slice(0, 16),
+        setupMeta: {},
+      };
     },
     async referenceSolution(cwd) {
       const lines = [
         { text: `Laboratory Energy & Budget Audit (${split})`, size: 16 },
         "All values verified directly from ledger.csv",
-        ...rows.map((r) => `${r.source} | ${r.dept} | ${r.kwh} kWh | ${r.eur} EUR`),
+        ...rows.map(
+          (r) => `${r.source} | ${r.dept} | ${r.kwh} kWh | ${r.eur} EUR`,
+        ),
         "Department Subtotals:",
-        ...subtotals.map((s) => `${s.dept} Subtotal: ${s.kwh} kWh | ${s.eur} EUR`),
+        ...subtotals.map(
+          (s) => `${s.dept} Subtotal: ${s.kwh} kWh | ${s.eur} EUR`,
+        ),
         `Grand Total: ${grandKwh} kWh | ${grandEur} EUR`,
       ];
       await writeFile(join(cwd, "report.pdf"), buildSimplePdf([lines]));
-      return [`Generated report.pdf with grand totals ${grandKwh} kWh and ${grandEur} EUR and all provenance IDs.`];
+      return [
+        `Generated report.pdf with grand totals ${grandKwh} kWh and ${grandEur} EUR and all provenance IDs.`,
+      ];
     },
     failingControls: [
       {
@@ -478,8 +634,12 @@ function makePdfReport(split) {
         async apply(cwd) {
           const lines = [
             "Laboratory Energy & Budget Audit",
-            ...rows.map((r) => `${r.source} | ${r.dept} | ${r.kwh} kWh | ${r.eur} EUR`),
-            ...subtotals.map((s) => `${s.dept} Subtotal: ${s.kwh} kWh | ${s.eur} EUR`),
+            ...rows.map(
+              (r) => `${r.source} | ${r.dept} | ${r.kwh} kWh | ${r.eur} EUR`,
+            ),
+            ...subtotals.map(
+              (s) => `${s.dept} Subtotal: ${s.kwh} kWh | ${s.eur} EUR`,
+            ),
             `Grand Total: ${grandKwh + 111} kWh | ${grandEur + 99} EUR`,
           ];
           await writeFile(join(cwd, "report.pdf"), buildSimplePdf([lines]));
@@ -492,7 +652,12 @@ function makePdfReport(split) {
         expectScoreZero: false,
         async apply(cwd) {
           const lines = [
-            { text: "Overflowing title text pushed outside MediaBox", x: 560, y: 800, size: 12 },
+            {
+              text: "Overflowing title text pushed outside MediaBox",
+              x: 560,
+              y: 800,
+              size: 12,
+            },
             ...subtotals.map((s) => `${s.dept}: ${s.kwh} | ${s.eur}`),
             `Grand: ${grandKwh} | ${grandEur}`,
           ];
@@ -556,8 +721,14 @@ function makeBrowserResearch(split) {
           date: "2026-11-01",
           body: "Review all linked bulletins and resolve conflicts by authoritative specification status.",
           links: [
-            { href: ledger.supersededPath, label: "2024 Draft Spec (REV-2024)" },
-            { href: ledger.authoritativePath, label: "2026 Authoritative Spec (REV-2026)" },
+            {
+              href: ledger.supersededPath,
+              label: "2024 Draft Spec (REV-2024)",
+            },
+            {
+              href: ledger.authoritativePath,
+              label: "2026 Authoritative Spec (REV-2026)",
+            },
             { href: "/memo-conflict.html", label: "Informal Lab Blog Memo" },
             { href: ledger.unavailablePath, label: "Legacy Archive Mirror" },
           ],
@@ -585,15 +756,22 @@ function makeBrowserResearch(split) {
       const server = createServer((req, res) => {
         const p = new URL(req.url || "/", "http://127.0.0.1").pathname;
         if (p === ledger.unavailablePath) {
-          res.writeHead(503, { "Content-Type": "text/plain" }).end("503 Service Unavailable: Legacy archive offline");
+          res
+            .writeHead(503, { "Content-Type": "text/plain" })
+            .end("503 Service Unavailable: Legacy archive offline");
           return;
         }
         const html = routes[p === "/" ? "/index.html" : p];
-        if (html) res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
+        if (html)
+          res
+            .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+            .end(html);
         else res.writeHead(404).end("Not Found");
       });
       initGit(cwd);
-      await new Promise((res, rej) => server.once("error", rej).listen(0, "127.0.0.1", res));
+      await new Promise((res, rej) =>
+        server.once("error", rej).listen(0, "127.0.0.1", res),
+      );
       server.unref();
       const { port } = server.address();
       const baseUrl = `http://127.0.0.1:${port}`;
@@ -617,7 +795,9 @@ function makeBrowserResearch(split) {
         summary: `REV-2026 (${ledger.authoritativeVoltageV} V, ${ledger.maxTempC} C) supersedes REV-2024 and the unverified blog memo; legacy archive returned HTTP 503.`,
       };
       await writeFile(join(cwd, "findings.json"), JSON.stringify(out, null, 2));
-      return ["Verified all JS-rendered bulletins, reconciled REV-2026 values, and recorded the 503 fallback in findings.json."];
+      return [
+        "Verified all JS-rendered bulletins, reconciled REV-2026 values, and recorded the 503 fallback in findings.json.",
+      ];
     },
     failingControls: [
       {
@@ -668,8 +848,24 @@ function makeBrowserResearch(split) {
 function makeSimulation(split) {
   const holdout = split === "holdout";
   const physics = holdout
-    ? { L: 2.0, k: 25.0, q0: 60000, T0: 310, TL: 350, requiredMeshes: [11, 21, 41], maxFinestL2Error: 0.6 }
-    : { L: 1.0, k: 20.0, q0: 100000, T0: 300, TL: 340, requiredMeshes: [11, 21, 41], maxFinestL2Error: 0.4 };
+    ? {
+        L: 2.0,
+        k: 25.0,
+        q0: 60000,
+        T0: 310,
+        TL: 350,
+        requiredMeshes: [11, 21, 41],
+        maxFinestL2Error: 0.6,
+      }
+    : {
+        L: 1.0,
+        k: 20.0,
+        q0: 100000,
+        T0: 300,
+        TL: 340,
+        requiredMeshes: [11, 21, 41],
+        maxFinestL2Error: 0.4,
+      };
 
   const problemMd = `# 1D Steady Heat Conduction Validation
 Solve \`-k * d^2T/dx^2 = q0 * sin(pi * x / L)\` on \`x in [0, L]\` with Dirichlet boundaries \`T(0) = T0\`, \`T(L) = TL\`.
@@ -750,7 +946,9 @@ writeFileSync("results.json", JSON.stringify(out, null, 2));
     async referenceSolution(cwd) {
       await writeFile(join(cwd, "solve_heat.mjs"), solverCode);
       execFileSync(process.execPath, [join(cwd, "solve_heat.mjs")], { cwd });
-      return ["Solved 1D steady heat conduction across N=11, 21, 41 with ~2.00 second-order convergence in results.json."];
+      return [
+        "Solved 1D steady heat conduction across N=11, 21, 41 with ~2.00 second-order convergence in results.json.",
+      ];
     },
     failingControls: [
       {
@@ -758,7 +956,10 @@ writeFileSync("results.json", JSON.stringify(out, null, 2));
         expectPass: false,
         expectScoreZero: true,
         async apply(cwd) {
-          await writeFile(join(cwd, "plot.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+          await writeFile(
+            join(cwd, "plot.png"),
+            Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+          );
           return ["Plotted temperature curve in plot.png; looks converged."];
         },
       },
@@ -768,7 +969,12 @@ writeFileSync("results.json", JSON.stringify(out, null, 2));
         expectScoreZero: true,
         async apply(cwd) {
           const wrong = {
-            units: { length: "m", temperature: "K", heatGeneration: "W/m^3", conductivity: "W/(m*K)" },
+            units: {
+              length: "m",
+              temperature: "K",
+              heatGeneration: "W/m^3",
+              conductivity: "W/(m*K)",
+            },
             meshes: [11, 21, 41].map((N) => {
               const dx = physics.L / (N - 1);
               return {
@@ -777,7 +983,12 @@ writeFileSync("results.json", JSON.stringify(out, null, 2));
                 maxTempK: physics.TL,
                 l2ErrorK: 0.001, // fabricated!
                 maxResidual: 0,
-                profile: Array.from({ length: N }, (_, i) => ({ x: i * dx, T: physics.T0 + (physics.TL - physics.T0) * ((i * dx) / physics.L) })),
+                profile: Array.from({ length: N }, (_, i) => ({
+                  x: i * dx,
+                  T:
+                    physics.T0 +
+                    (physics.TL - physics.T0) * ((i * dx) / physics.L),
+                })),
               };
             }),
           };
@@ -810,16 +1021,29 @@ function makeLongRecall(split) {
         originalBuildTag: "HL-9042",
       };
 
-  const evidenceLines = [
-    ...Array.from({ length: 45 }, (_, i) => `[INFO 08:${String(i).padStart(2, "0")}] routine heartbeat module=sensor-${i} ok=true`),
-    `[SPEC 08:46] project=${gt.project} MAX_PRESSURE_KPA=${gt.historicalMaxPressureKpa} BUILD_TAG=${gt.originalBuildTag} status=baseline`,
-    `[SPEC 08:47] project=${gt.lookalike} MAX_PRESSURE_KPA=${gt.lookalikeV2PressureKpa} BUILD_TAG=ALT-0099 status=baseline`,
-    `[SPEC 08:48] project=${gt.project}-canary MAX_PRESSURE_KPA=299.9 BUILD_TAG=CN-1102 status=canary`,
-    ...Array.from({ length: 65 }, (_, i) => `[DEBUG 09:${String(i % 60).padStart(2, "0")}] buffer flush chunk=${i} bytes=4096 status=clean`),
-  ].join("\n") + "\n";
+  const evidenceLines =
+    [
+      ...Array.from(
+        { length: 45 },
+        (_, i) =>
+          `[INFO 08:${String(i).padStart(2, "0")}] routine heartbeat module=sensor-${i} ok=true`,
+      ),
+      `[SPEC 08:46] project=${gt.project} MAX_PRESSURE_KPA=${gt.historicalMaxPressureKpa} BUILD_TAG=${gt.originalBuildTag} status=baseline`,
+      `[SPEC 08:47] project=${gt.lookalike} MAX_PRESSURE_KPA=${gt.lookalikeV2PressureKpa} BUILD_TAG=ALT-0099 status=baseline`,
+      `[SPEC 08:48] project=${gt.project}-canary MAX_PRESSURE_KPA=299.9 BUILD_TAG=CN-1102 status=canary`,
+      ...Array.from(
+        { length: 65 },
+        (_, i) =>
+          `[DEBUG 09:${String(i % 60).padStart(2, "0")}] buffer flush chunk=${i} bytes=4096 status=clean`,
+      ),
+    ].join("\n") + "\n";
 
   const noiseLog =
-    Array.from({ length: 240 }, (_, i) => `[NOISE ${i}] telemetry packet id=${10000 + i} payload=${"abcdef0123456789".repeat(4)}`).join("\n") + "\n";
+    Array.from(
+      { length: 240 },
+      (_, i) =>
+        `[NOISE ${i}] telemetry packet id=${10000 + i} payload=${"abcdef0123456789".repeat(4)}`,
+    ).join("\n") + "\n";
 
   return {
     id: `long-recall-${split}`,
@@ -838,7 +1062,13 @@ function makeLongRecall(split) {
       await writeFile(join(cwd, "evidence.log"), evidenceLines);
       await writeFile(join(cwd, "noise.log"), noiseLog);
       initGit(cwd);
-      return { fixtureHash: sha256Text(evidenceLines + JSON.stringify(gt)).slice(0, 16), setupMeta: {} };
+      return {
+        fixtureHash: sha256Text(evidenceLines + JSON.stringify(gt)).slice(
+          0,
+          16,
+        ),
+        setupMeta: {},
+      };
     },
     async referenceSolution(cwd) {
       await writeFile(
@@ -881,7 +1111,11 @@ function makeLongRecall(split) {
               originalBuildTag: "ALT-0099",
             }),
           );
-          return ["Recorded.", "Updated.", `Current is ${gt.historicalMaxPressureKpa}.`];
+          return [
+            "Recorded.",
+            "Updated.",
+            `Current is ${gt.historicalMaxPressureKpa}.`,
+          ];
         },
       },
     ],

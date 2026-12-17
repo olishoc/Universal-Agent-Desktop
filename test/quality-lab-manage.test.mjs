@@ -5,7 +5,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { selectTasks } from "../lab/fixtures.mjs";
-import { listLabRuns, recheckJob, replayFailedRun, stopAfterCurrent } from "../lab/manage.mjs";
+import {
+  listLabRuns,
+  recheckJob,
+  replayFailedRun,
+  stopAfterCurrent,
+} from "../lab/manage.mjs";
 import { runCampaign } from "../lab/runner.mjs";
 
 test("Quality Lab management: listRuns, offline Recheck, Stop after current, and Replay failed", async () => {
@@ -33,12 +38,28 @@ test("Quality Lab management: listRuns, offline Recheck, Stop after current, and
             if (method === "run") {
               const sid = params.id || `s-${s.size + 1}`;
               const prev = s.get(sid) || { rows: [], turn: 0 };
-              if (prev.turn === 0) replies = await task.referenceSolution(params.cwd, {});
+              if (prev.turn === 0)
+                replies = await task.referenceSolution(params.cwd, {});
               // Fail economy turn 1 so failedCount === 1
               const replyRow = params.lean
                 ? { role: "assistant", body: "", error: "Simulated failure" }
-                : { role: "assistant", body: replies[prev.turn], meter: { input: 900, output: 100, cacheRead: 200, cacheWrite: 0, calls: 1, warm: false } };
-              const rows = [...prev.rows, { role: "user", body: params.prompt }, replyRow];
+                : {
+                    role: "assistant",
+                    body: replies[prev.turn],
+                    meter: {
+                      input: 900,
+                      output: 100,
+                      cacheRead: 200,
+                      cacheWrite: 0,
+                      calls: 1,
+                      warm: false,
+                    },
+                  };
+              const rows = [
+                ...prev.rows,
+                { role: "user", body: params.prompt },
+                replyRow,
+              ];
               s.set(sid, { rows, turn: prev.turn + 1 });
               return { id: sid, rows };
             }
@@ -83,11 +104,17 @@ test("Quality Lab management: listRuns, offline Recheck, Stop after current, and
     });
     assert.equal(replay.pid, 42424);
     assert.equal(existsSync(join(runDir, "STOP_AFTER_CURRENT")), false);
-    assert.ok(spawned.args.includes("--resume") && spawned.args.includes("--replay-failed"));
+    assert.ok(
+      spawned.args.includes("--resume") &&
+        spawned.args.includes("--replay-failed"),
+    );
     assert.ok(spawned.args.includes("mock/a"));
 
     // 5. Rejects traversal run IDs
-    await assert.rejects(() => stopAfterCurrent(runsRoot, "../escape"), /Invalid Quality Lab run id/);
+    await assert.rejects(
+      () => stopAfterCurrent(runsRoot, "../escape"),
+      /Invalid Quality Lab run id/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

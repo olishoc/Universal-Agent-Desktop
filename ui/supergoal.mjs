@@ -14,29 +14,49 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const LIMIT =
   /usage limit|rate.?limit|quota|subscription sharing|insufficient_quota|out of (?:credits|budget)|resource.?exhausted|too many requests|\b429\b|limit (?:reached|exceeded)|reached (?:your|their|the) .*limit|try again (?:later|in|after)|resets? (?:at|in)/i;
 
-const UNITS = { s: 1 / 60, sec: 1 / 60, second: 1 / 60, m: 1, min: 1, minute: 1, h: 60, hr: 60, hour: 60, d: 1440, day: 1440 };
+const UNITS = {
+  s: 1 / 60,
+  sec: 1 / 60,
+  second: 1 / 60,
+  m: 1,
+  min: 1,
+  minute: 1,
+  h: 60,
+  hr: 60,
+  hour: 60,
+  d: 1440,
+  day: 1440,
+};
 
 // "in ~42 min", "try again in 3 hours 10 minutes", "resets at 16:47", "resets at 4:47 PM", "retry after 2026-12-12T16:47:00Z".
 export function resetHint(text, now = Date.now()) {
   if (!text) return null;
-  const iso = text.match(/\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\b/);
+  const iso = text.match(
+    /\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\b/,
+  );
   if (iso) {
     const t = Date.parse(iso[1]);
     if (t > now) return t;
   }
-  const span = text.match(/\b(?:in|after|wait)\s+~?\s*((?:\d+(?:\.\d+)?\s*(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)\b[\s,and]*)+)/i);
+  const span = text.match(
+    /\b(?:in|after|wait)\s+~?\s*((?:\d+(?:\.\d+)?\s*(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)\b[\s,and]*)+)/i,
+  );
   if (span) {
     const minutes = duration(span[1]);
     if (minutes > 0) return now + minutes * MINUTE;
   }
-  const clock = text.match(/\b(?:resets?|available|try again)\b[^.]*?\b(?:at|after)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?)/i);
+  const clock = text.match(
+    /\b(?:resets?|available|try again)\b[^.]*?\b(?:at|after)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?)/i,
+  );
   if (clock) return when(clock[1], now);
   return null;
 }
 
 export function duration(text) {
   let total = 0;
-  for (const [, n, unit] of String(text).matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)) {
+  for (const [, n, unit] of String(text).matchAll(
+    /(\d+(?:\.\d+)?)\s*([a-z]+)/gi,
+  )) {
     const key = unit.toLowerCase();
     const scale = UNITS[key] ?? UNITS[key.replace(/s$/, "")];
     if (scale) total += Number(n) * scale;
@@ -46,13 +66,21 @@ export function duration(text) {
 
 // User input for "resume at" / "stop at": "4h", "90m", "4h 30m", "16:47", "4:47 pm", "tomorrow 16:47".
 export function when(input, now = Date.now()) {
-  const text = String(input || "").trim().toLowerCase();
+  const text = String(input || "")
+    .trim()
+    .toLowerCase();
   if (!text) return null;
-  if (/^(?:in\s+)?\d+(?:\.\d+)?\s*[a-z]+(?:[\s,]+\d+(?:\.\d+)?\s*[a-z]+)*$/.test(text)) {
+  if (
+    /^(?:in\s+)?\d+(?:\.\d+)?\s*[a-z]+(?:[\s,]+\d+(?:\.\d+)?\s*[a-z]+)*$/.test(
+      text,
+    )
+  ) {
     const minutes = duration(text.replace(/^in\s+/, ""));
     return minutes > 0 ? now + minutes * MINUTE : null;
   }
-  const m = text.match(/^(tomorrow\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\.?$/);
+  const m = text.match(
+    /^(tomorrow\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\.?$/,
+  );
   if (!m) return null;
   let hour = Number(m[2]);
   const minute = Number(m[3] || 0);
@@ -70,23 +98,39 @@ export function when(input, now = Date.now()) {
 export function verdict(row) {
   if (!row) return { kind: "error", note: "No response" };
   if (row.role === "assistant" && row.error) {
-    if (row.error.startsWith('Loop guard:')) return { kind: 'blocked', note: row.error };
-    if (LIMIT.test(row.error)) return { kind: "limit", note: row.error.slice(0, 240) };
-    if (/^stopped$|aborted/i.test(row.error)) return { kind: "stopped", note: row.error };
+    if (row.error.startsWith("Loop guard:"))
+      return { kind: "blocked", note: row.error };
+    if (LIMIT.test(row.error))
+      return { kind: "limit", note: row.error.slice(0, 240) };
+    if (/^stopped$|aborted/i.test(row.error))
+      return { kind: "stopped", note: row.error };
     return { kind: "error", note: row.error.slice(0, 240) };
   }
-  if (row.role !== "assistant") return { kind: "error", note: "The round ended without an answer" };
-  const lines = String(row.body || "").trim().split("\n").reverse();
+  if (row.role !== "assistant")
+    return { kind: "error", note: "The round ended without an answer" };
+  const lines = String(row.body || "")
+    .trim()
+    .split("\n")
+    .reverse();
   for (const line of lines.slice(0, 12)) {
-    const m = line.match(/SUPERGOAL\s*:\s*\**\s*(CONTINUE|WAIT|DONE|BLOCKED)\b\**\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|m)\b|\d+(?:\.\d+)?\b)?\s*[—–:-]*\s*(.*)$/i);
+    const m = line.match(
+      /SUPERGOAL\s*:\s*\**\s*(CONTINUE|WAIT|DONE|BLOCKED)\b\**\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|m)\b|\d+(?:\.\d+)?\b)?\s*[—–:-]*\s*(.*)$/i,
+    );
     if (!m) continue;
     const kind = m[1].toLowerCase();
     const note = m[3].replace(/\*+$/, "").trim().slice(0, 240);
     if (kind === "wait") {
       const raw = (m[2] || "30").trim();
       const minutes = /[a-z]/i.test(raw) ? duration(raw) : Number(raw);
-      const marker = note.match(/^ready=(\.uad-ready-[a-z0-9_-]{6,64})(?:\s|$)/)?.[1];
-      return { kind, minutes: clamp(Math.round(minutes) || 30, 1, 720), note, ...(marker ? {marker} : {}) };
+      const marker = note.match(
+        /^ready=(\.uad-ready-[a-z0-9_-]{6,64})(?:\s|$)/,
+      )?.[1];
+      return {
+        kind,
+        minutes: clamp(Math.round(minutes) || 30, 1, 720),
+        note,
+        ...(marker ? { marker } : {}),
+      };
     }
     return { kind, note };
   }
@@ -95,7 +139,8 @@ export function verdict(row) {
 
 // Check both when scheduling and at actual dispatch (sleep, restart or a busy queue can delay it).
 export function stopReason(goal, at = Date.now()) {
-  if (goal.stopAt && at >= goal.stopAt) return "No more rounds before the stop time.";
+  if (goal.stopAt && at >= goal.stopAt)
+    return "No more rounds before the stop time.";
   if (goal.persistent && (!goal.maxRounds || goal.maxRounds <= 0)) return "";
   const cap = goal.maxRounds || 40;
   return (goal.round || 0) >= cap ? `Reached ${cap} rounds.` : "";
@@ -105,13 +150,23 @@ export function plan(goal, outcome, now = Date.now()) {
   const next = schedule(goal, outcome, now);
   if (next.wakeAt == null) return next;
   const reason = stopReason(goal, next.wakeAt);
-  return reason ? { ...next, state: "done", wakeAt: undefined, note: [reason, next.note].filter(Boolean).join(" ") } : next;
+  return reason
+    ? {
+        ...next,
+        state: "done",
+        wakeAt: undefined,
+        note: [reason, next.note].filter(Boolean).join(" "),
+      }
+    : next;
 }
 
 function schedule(goal, outcome, now) {
   const pause = clamp(Number(goal.pause) || 0, 0, 720) * MINUTE;
   const retry = clamp(Number(goal.retry) || 20, 5, 240) * MINUTE;
-  const out = { errors: outcome.kind === "error" ? (goal.errors || 0) + 1 : 0, note: outcome.note || "" };
+  const out = {
+    errors: outcome.kind === "error" ? (goal.errors || 0) + 1 : 0,
+    note: outcome.note || "",
+  };
   switch (outcome.kind) {
     case "done":
       if (goal.persistent) {
@@ -132,27 +187,56 @@ function schedule(goal, outcome, now) {
       // else the retry interval. Refused requests cost nothing, so retrying is safe.
       const hint = resetHint(outcome.note, now);
       const given = goal.resumeAt && goal.resumeAt > now ? goal.resumeAt : null;
-      const back = Math.min(hint ? hint + MINUTE : given || now + retry, goal.stopAt || Infinity);
+      const back = Math.min(
+        hint ? hint + MINUTE : given || now + retry,
+        goal.stopAt || Infinity,
+      );
       const onFallback = !!goal.fallback && goal.lastModel === goal.fallback;
       // The primary is out and a fallback is set: hand the next round to the fallback right away.
-      if (goal.fallback && !onFallback) return { ...out, state: "ready", wakeAt: now, primaryAt: back };
+      if (goal.fallback && !onFallback)
+        return { ...out, state: "ready", wakeAt: now, primaryAt: back };
       // Everything is limited: sleep until the first model is expected back.
-      const wakeAt = onFallback ? Math.min(goal.primaryAt || back, now + retry) : back;
-      return { ...out, state: "limited", wakeAt: Math.max(wakeAt, now + MINUTE) };
+      const wakeAt = onFallback
+        ? Math.min(goal.primaryAt || back, now + retry)
+        : back;
+      return {
+        ...out,
+        state: "limited",
+        wakeAt: Math.max(wakeAt, now + MINUTE),
+      };
     }
     case "wait":
-      return { ...out, state: "sleeping", wakeAt: now + Math.max(outcome.minutes * MINUTE, pause) };
+      return {
+        ...out,
+        state: "sleeping",
+        wakeAt: now + Math.max(outcome.minutes * MINUTE, pause),
+      };
     case "error":
-      if (out.errors >= 3) return { ...out, state: "blocked", note: "Three rounds failed in a row: " + outcome.note };
-      return { ...out, state: "sleeping", wakeAt: now + Math.max(5 * MINUTE, pause) };
+      if (out.errors >= 3)
+        return {
+          ...out,
+          state: "blocked",
+          note: "Three rounds failed in a row: " + outcome.note,
+        };
+      return {
+        ...out,
+        state: "sleeping",
+        wakeAt: now + Math.max(5 * MINUTE, pause),
+      };
     default:
-      return { ...out, state: pause ? "sleeping" : "ready", wakeAt: now + pause };
+      return {
+        ...out,
+        state: pause ? "sleeping" : "ready",
+        wakeAt: now + pause,
+      };
   }
 }
 
 // Which model the next round uses: the fallback only while the primary is resting.
 export function modelFor(goal, now = Date.now()) {
-  return goal.fallback && goal.primaryAt && now < goal.primaryAt ? goal.fallback : goal.model;
+  return goal.fallback && goal.primaryAt && now < goal.primaryAt
+    ? goal.fallback
+    : goal.model;
 }
 
 export function protocol(goal, round, outcome) {
@@ -189,15 +273,20 @@ ${endLines}`;
               : "Carry on.";
   // Same session already has the full goal & protocol from Round 1; keep follow-up rounds compact.
   const brief = goal.goal.trim().split("\n")[0].slice(0, 180);
-  const persistentTail = goal.persistent ? " Never emit DONE; try new angles, visuals/vision checks or experiments." : "";
+  const persistentTail = goal.persistent
+    ? " Never emit DONE; try new angles, visuals/vision checks or experiments."
+    : "";
   return `Supergoal round ${round}. ${why}\nGoal: ${brief}\nFor early wake, have background jobs touch .uad-ready-<nonce> in project root on exit; WAIT 15 — ready=.uad-ready-<nonce> log path (6+ lowercase letters/digits). Update SUPERGOAL.md and end with one line: SUPERGOAL: ${goal.persistent ? "CONTINUE | WAIT <min> | BLOCKED" : "CONTINUE | WAIT <min> | DONE | BLOCKED"} — <summary>.${persistentTail}`;
 }
 
 export function describe(goal, now = Date.now()) {
-  const at = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const at = (t) =>
+    new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const left = (t) => {
     const m = Math.max(0, Math.round((t - now) / MINUTE));
-    return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + " min" : ""}`.trim() : `${m} min`;
+    return m >= 60
+      ? `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + " min" : ""}`.trim()
+      : `${m} min`;
   };
   switch (goal.state) {
     case "running":

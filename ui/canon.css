@@ -42,8 +42,10 @@
   --glass-hi: rgba(255, 255, 255, 0.6);
   --glass-rim: rgba(255, 255, 255, 0.88);
   --glass-dark-rim: rgba(16, 20, 32, 0.05);
-  --e1: 0 1px 2px rgba(16, 20, 32, 0.045), 0 12px 30px -18px rgba(16, 20, 32, 0.2);
-  --e2: 0 1px 2px rgba(16, 20, 32, 0.055), 0 24px 56px -28px rgba(16, 20, 32, 0.28);
+  --e1:
+    0 1px 2px rgba(16, 20, 32, 0.045), 0 12px 30px -18px rgba(16, 20, 32, 0.2);
+  --e2:
+    0 1px 2px rgba(16, 20, 32, 0.055), 0 24px 56px -28px rgba(16, 20, 32, 0.28);
   --veil: 247 246 243;
   --scene-glow: #a9481f;
 
@@ -75,8 +77,12 @@
   --glass-hi: rgba(255, 255, 255, 0.03);
   --glass-rim: rgba(255, 255, 255, 0.075);
   --glass-dark-rim: rgba(0, 0, 0, 0.32);
-  --e1: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 14px 36px -18px rgba(0, 0, 0, 0.62);
-  --e2: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 28px 64px -28px rgba(0, 0, 0, 0.78);
+  --e1:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 14px 36px -18px rgba(0, 0, 0, 0.62);
+  --e2:
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    0 28px 64px -28px rgba(0, 0, 0, 0.78);
   --veil: 11 14 21;
   --scene-glow: #f0a47e;
 }
@@ -219,7 +225,9 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
-  transition: background var(--t1) var(--ease), color var(--t1) var(--ease);
+  transition:
+    background var(--t1) var(--ease),
+    color var(--t1) var(--ease);
 }
 .navigation button:hover,
 .session > button:hover {
@@ -314,7 +322,9 @@
   font-weight: 500;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  transition: background var(--t1) var(--ease), color var(--t1) var(--ease);
+  transition:
+    background var(--t1) var(--ease),
+    color var(--t1) var(--ease);
 }
 .top .chip:disabled {
   opacity: 0.54;
@@ -368,10 +378,14 @@
 .top .teamBtn.active {
   color: var(--accent);
 }
-.app:has(.horizon) .top :is(.folder, .title, .divider, .chip:not(.warn), .teamBtn, .iconBtn) {
+.app:has(.horizon)
+  .top
+  :is(.folder, .title, .divider, .chip:not(.warn), .teamBtn, .iconBtn) {
   color: color-mix(in srgb, var(--ink) 82%, transparent);
 }
-.app:has(.horizon) .top :is(.chip:hover, .teamBtn:hover, .iconBtn:hover, .folder:hover) {
+.app:has(.horizon)
+  .top
+  :is(.chip:hover, .teamBtn:hover, .iconBtn:hover, .folder:hover) {
   color: var(--ink);
   background: rgb(var(--veil) / 48%);
 }
@@ -562,7 +576,9 @@
   color: var(--button-ink);
   box-shadow: none;
   filter: none;
-  transition: transform var(--t1) var(--ease), opacity var(--t1) var(--ease);
+  transition:
+    transform var(--t1) var(--ease),
+    opacity var(--t1) var(--ease);
 }
 .controls .send:not(:disabled):hover {
   transform: scale(1.05);
@@ -646,7 +662,9 @@
   border-radius: var(--r-md);
   color: var(--muted);
   font-weight: 500;
-  transition: transform var(--t2) var(--ease), color var(--t1) var(--ease);
+  transition:
+    transform var(--t2) var(--ease),
+    color var(--t1) var(--ease);
 }
 .deck .tiles button svg,
 .deck .tiles button:nth-child(n) svg {

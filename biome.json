@@ -1,0 +1,25 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "files": {
+    "includes": ["**", "!**/build", "!**/release", "!**/lab/runs", "!**/*.css"]
+  },
+  "formatter": { "enabled": false },
+  "linter": {
+    "domains": { "react": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": { "maxLines": 300, "skipBlankLines": true }
+        }
+      },
+      "nursery": {
+        "noExcessiveStatementsPerFunction": {
+          "level": "error",
+          "options": { "max": 150 }
+        }
+      }
+    }
+  }
+}

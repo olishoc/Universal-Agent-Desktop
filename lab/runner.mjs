@@ -4,7 +4,17 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { appendFile, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -12,11 +22,19 @@ import { selectTasks } from "./fixtures.mjs";
 import { formatReport, loadRecords, summarizeRun } from "./report.mjs";
 import { runVerifier } from "./verifiers.mjs";
 
-const localProfile = (level,adaptive=false) => ({lean:true,optimize:true,adaptive,level,web:false,autoMemory:false,orchestration:false});
+const localProfile = (level, adaptive = false) => ({
+  lean: true,
+  optimize: true,
+  adaptive,
+  level,
+  web: false,
+  autoMemory: false,
+  orchestration: false,
+});
 export const CONFIG_PRESETS = Object.freeze({
-  'gufo-greedy': localProfile('minimal'),
-  'gufo-sampled': localProfile('low'),
-  'gufo-auto': localProfile('low',true),
+  "gufo-greedy": localProfile("minimal"),
+  "gufo-sampled": localProfile("low"),
+  "gufo-auto": localProfile("low", true),
   baseline: {
     lean: false,
     optimize: false,
@@ -76,21 +94,32 @@ async function atomicWriteJson(filePath, data) {
   await rename(tmp, filePath);
 }
 
-const safeName = (s) => String(s || "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 96);
+const safeName = (s) =>
+  String(s || "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .slice(0, 96);
 
-export function buildJobPlan({ models, tasks, configs = ["baseline", "economy"], pairs = 3 }) {
+export function buildJobPlan({
+  models,
+  tasks,
+  configs = ["baseline", "economy"],
+  pairs = 3,
+}) {
   const plan = [];
   for (const task of tasks) {
     for (const model of models) {
       for (let pairIndex = 0; pairIndex < pairs; pairIndex++) {
         const reversed = configs.length === 2 && pairIndex % 2 === 1;
         const ordered = reversed ? [configs[1], configs[0]] : [...configs];
-        const pairOrder = configs.length === 2 ? (reversed ? "BA" : "AB") : "single";
+        const pairOrder =
+          configs.length === 2 ? (reversed ? "BA" : "AB") : "single";
         for (const config of ordered) {
           const base = CONFIG_PRESETS[config];
           if (!base) throw Error(`Unknown config preset: ${config}`);
-          if (config.startsWith('gufo-') && model !== 'swift/qwen4-gufo') throw Error('Gufo experiments require swift/qwen4-gufo');
-          const settings = task.family === "browser-research" ? { ...base, web: true } : base;
+          if (config.startsWith("gufo-") && model !== "swift/qwen4-gufo")
+            throw Error("Gufo experiments require swift/qwen4-gufo");
+          const settings =
+            task.family === "browser-research" ? { ...base, web: true } : base;
           const jobKey = `${model}::${task.id}::p${pairIndex}::${config}`;
           plan.push({
             jobKey,
@@ -114,13 +143,23 @@ export function buildJobPlan({ models, tasks, configs = ["baseline", "economy"],
 export function createEngineClient({ repoRoot, sessionDir }) {
   const env = { ...process.env, PI_CODING_AGENT_SESSION_DIR: sessionDir };
   // Never allow silent paid API fallback via ambient API keys (docs/QUALITY-LAB.md).
-  for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY"])
+  for (const k of [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+  ])
     delete env[k];
-  const child = spawn(process.execPath, [join(repoRoot, "desktop/engine.mjs")], {
-    cwd: repoRoot,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    [join(repoRoot, "desktop/engine.mjs")],
+    {
+      cwd: repoRoot,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   let stderrTail = "";
   child.stderr.setEncoding("utf8").on("data", (s) => {
     stderrTail = (stderrTail + s).slice(-2000);
@@ -142,7 +181,8 @@ export function createEngineClient({ repoRoot, sessionDir }) {
     else p.res(msg.result);
   });
   child.once("close", (code) => {
-    for (const [, p] of pending) p.rej(Error(`Engine exited (${code}): ${stderrTail.slice(-300)}`));
+    for (const [, p] of pending)
+      p.rej(Error(`Engine exited (${code}): ${stderrTail.slice(-300)}`));
     pending.clear();
   });
 
@@ -188,7 +228,14 @@ async function listWorkspaceFiles(cwd) {
 async function archiveArtifacts(cwd, expectedNames, artifactDir, recheckMeta) {
   const saved = [];
   await mkdir(artifactDir, { recursive: true });
-  const extras = ["starter.test.mjs", "data.json", "ledger.csv", "state.md", "solve_heat.mjs", "solve_heat.py"];
+  const extras = [
+    "starter.test.mjs",
+    "data.json",
+    "ledger.csv",
+    "state.md",
+    "solve_heat.mjs",
+    "solve_heat.py",
+  ];
   for (const name of [...new Set([...(expectedNames || []), ...extras])]) {
     const src = join(cwd, name);
     if (!existsSync(src)) continue;
@@ -197,11 +244,16 @@ async function archiveArtifacts(cwd, expectedNames, artifactDir, recheckMeta) {
     if ((expectedNames || []).includes(name)) saved.push(dst);
   }
   if (recheckMeta) {
-    await atomicWriteJson(join(artifactDir, "recheck-meta.json"), recheckMeta).catch(() => {});
+    await atomicWriteJson(
+      join(artifactDir, "recheck-meta.json"),
+      recheckMeta,
+    ).catch(() => {});
   }
   return saved;
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
+// biome-ignore lint/nursery/noExcessiveStatementsPerFunction: grandfathered, to be split
 export async function runCampaign({
   repoRoot = process.cwd(),
   models = [],
@@ -220,17 +272,22 @@ export async function runCampaign({
   onProgress = null,
 } = {}) {
   const tasks = selectTasks({ split, ids: taskIds });
-  if (!tasks.length) throw Error(`No tasks matched (split=${split}, ids=${taskIds.join(",")})`);
+  if (!tasks.length)
+    throw Error(`No tasks matched (split=${split}, ids=${taskIds.join(",")})`);
   if (!models.length) throw Error("Specify at least one model (--models)");
 
-  const runId = basename(runDir || `run-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
+  const runId = basename(
+    runDir ||
+      `run-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`,
+  );
   const outDir = resolve(runDir || join(repoRoot, "lab", "runs", runId));
   await mkdir(outDir, { recursive: true });
   const resultsPath = join(outDir, "results.jsonl");
   const statePath = join(outDir, "state.json");
   const stopSentinel = join(outDir, "STOP_AFTER_CURRENT");
 
-  const existingRecords = resume && existsSync(resultsPath) ? loadRecords(resultsPath) : [];
+  const existingRecords =
+    resume && existsSync(resultsPath) ? loadRecords(resultsPath) : [];
   const latestByKey = new Map();
   for (const r of existingRecords) latestByKey.set(r.jobKey, r);
 
@@ -262,7 +319,9 @@ export async function runCampaign({
   const sessionDir = join(tempRoot, "sessions");
   await mkdir(sessionDir, { recursive: true });
 
-  const engine = engineFactory ? await engineFactory({ repoRoot, sessionDir }) : createEngineClient({ repoRoot, sessionDir });
+  const engine = engineFactory
+    ? await engineFactory({ repoRoot, sessionDir })
+    : createEngineClient({ repoRoot, sessionDir });
   const failureStreak = new Map(); // model -> { count, lastErr, timeouts }
 
   try {
@@ -277,9 +336,14 @@ export async function runCampaign({
       }
       if (state.abortedModels[job.model]) continue;
 
-      const attempt = existingRecords.filter((r) => r.jobKey === job.jobKey).length + 1;
+      const attempt =
+        existingRecords.filter((r) => r.jobKey === job.jobKey).length + 1;
       const jobWork = join(tempRoot, safeName(`${job.jobKey}-a${attempt}`));
-      const artifactDir = join(outDir, "artifacts", safeName(`${job.jobKey}-a${attempt}`));
+      const artifactDir = join(
+        outDir,
+        "artifacts",
+        safeName(`${job.jobKey}-a${attempt}`),
+      );
       await mkdir(jobWork, { recursive: true });
 
       let setupInfo;
@@ -377,13 +441,27 @@ export async function runCampaign({
             sid = res.id || sid;
             const rows = Array.isArray(res.rows) ? res.rows : [];
             const lastUserIdx = rows.findLastIndex((x) => x.role === "user");
-            const turnRows = lastUserIdx >= 0 ? rows.slice(lastUserIdx + 1) : rows;
-            const tStat = { turn: tIdx + 1, ms: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: null, calls: 0, warm: null, tools: [] };
+            const turnRows =
+              lastUserIdx >= 0 ? rows.slice(lastUserIdx + 1) : rows;
+            const tStat = {
+              turn: tIdx + 1,
+              ms: 0,
+              fresh: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              output: 0,
+              reasoning: null,
+              calls: 0,
+              warm: null,
+              tools: [],
+            };
             let tReasSeen = false;
             for (const row of turnRows) {
               if (row.role === "toolResult" && row.failed) toolRetries++;
               if (Array.isArray(row.calls)) {
-                for (const c of row.calls) if (c?.name && tStat.tools.length < 32) tStat.tools.push(c.name);
+                for (const c of row.calls)
+                  if (c?.name && tStat.tools.length < 32)
+                    tStat.tools.push(c.name);
               }
               if (row.meter) {
                 const inp = row.meter.input || 0,
@@ -405,7 +483,8 @@ export async function runCampaign({
                   reasoningSeen = true;
                   tokens.reasoning += row.meter.reasoning;
                   tReasSeen = true;
-                  tStat.reasoning = (tStat.reasoning || 0) + row.meter.reasoning;
+                  tStat.reasoning =
+                    (tStat.reasoning || 0) + row.meter.reasoning;
                 }
                 if (row.meter.warm === true) {
                   sawWarm = true;
@@ -427,13 +506,23 @@ export async function runCampaign({
               modelError = `Turn ${tIdx + 1} timed out (${turnTimeoutMs}ms)`;
               break;
             }
-            if (last?.error || last?.role !== "assistant" || last.incomplete || !String(last.body || "").trim()) {
-              modelError = last?.error || last?.incomplete || `Missing final assistant reply on turn ${tIdx + 1}`;
+            if (
+              last?.error ||
+              last?.role !== "assistant" ||
+              last.incomplete ||
+              !String(last.body || "").trim()
+            ) {
+              modelError =
+                last?.error ||
+                last?.incomplete ||
+                `Missing final assistant reply on turn ${tIdx + 1}`;
               break;
             }
             replies.push(last.body);
           } catch (e) {
-            modelError = turnTimedOut ? `Turn ${tIdx + 1} timed out (${turnTimeoutMs}ms)` : String(e.message || e).slice(0, 300);
+            modelError = turnTimedOut
+              ? `Turn ${tIdx + 1} timed out (${turnTimeoutMs}ms)`
+              : String(e.message || e).slice(0, 300);
             if (turnTimedOut) timedOut = true;
             break;
           } finally {
@@ -442,19 +531,43 @@ export async function runCampaign({
           }
         }
 
-        const evalRes = await runVerifier(job.task, jobWork, setupInfo.setupMeta || {}, replies, artifactDir);
-        const archivedFiles = await archiveArtifacts(jobWork, job.task.expectedArtifacts, artifactDir, {
-          taskId: job.taskId,
-          setupMeta: setupInfo.setupMeta || {},
+        const evalRes = await runVerifier(
+          job.task,
+          jobWork,
+          setupInfo.setupMeta || {},
           replies,
-        });
-        const allArtifacts = [...new Set([...archivedFiles, ...(evalRes.artifacts || [])])];
+          artifactDir,
+        );
+        const archivedFiles = await archiveArtifacts(
+          jobWork,
+          job.task.expectedArtifacts,
+          artifactDir,
+          {
+            taskId: job.taskId,
+            setupMeta: setupInfo.setupMeta || {},
+            replies,
+          },
+        );
+        const allArtifacts = [
+          ...new Set([...archivedFiles, ...(evalRes.artifacts || [])]),
+        ];
         const files = await listWorkspaceFiles(jobWork);
 
         // Strict gating (docs/QUALITY-LAB.md): reject missing replies, timeouts, errors even if partial files exist
-        const strictPass = !modelError && !evalRes.evaluatorError && replies.length === turns.length && evalRes.pass;
+        const strictPass =
+          !modelError &&
+          !evalRes.evaluatorError &&
+          replies.length === turns.length &&
+          evalRes.pass;
         const strictScore = modelError ? 0 : evalRes.score;
-        const warmState = sawWarm && !sawCold ? "warm" : sawCold && !sawWarm ? "cold" : sawWarm ? "mixed" : "cold";
+        const warmState =
+          sawWarm && !sawCold
+            ? "warm"
+            : sawCold && !sawWarm
+              ? "cold"
+              : sawWarm
+                ? "mixed"
+                : "cold";
 
         const record = {
           jobKey: job.jobKey,
@@ -492,7 +605,9 @@ export async function runCampaign({
           score: strictScore,
           rawScore: evalRes.rawScore,
           criticalFail: Boolean(modelError || evalRes.criticalFail),
-          criticalReason: modelError ? `model_error: ${modelError}` : evalRes.criticalReason,
+          criticalReason: modelError
+            ? `model_error: ${modelError}`
+            : evalRes.criticalReason,
           breakdown: evalRes.breakdown,
           criteria: evalRes.criteria,
           unscored: evalRes.unscored,
@@ -505,16 +620,24 @@ export async function runCampaign({
         onProgress?.(record);
 
         // Circuit breakers: stop on quota/auth errors, repeated timeouts, or repeated identical failures
-        const streak = failureStreak.get(job.model) || { count: 0, lastErr: "", timeouts: 0 };
+        const streak = failureStreak.get(job.model) || {
+          count: 0,
+          lastErr: "",
+          timeouts: 0,
+        };
         if (modelError) {
           if (QUOTA_AUTH_RE.test(modelError)) {
             state.abortedModels[job.model] = `Quota/auth error: ${modelError}`;
           } else if (timedOut) {
             streak.timeouts++;
-            if (streak.timeouts >= 2) state.abortedModels[job.model] = `Repeated timeouts (${streak.timeouts}): ${modelError}`;
+            if (streak.timeouts >= 2)
+              state.abortedModels[job.model] =
+                `Repeated timeouts (${streak.timeouts}): ${modelError}`;
           } else if (streak.lastErr === modelError) {
             streak.count++;
-            if (streak.count >= 2) state.abortedModels[job.model] = `Repeated identical failure: ${modelError}`;
+            if (streak.count >= 2)
+              state.abortedModels[job.model] =
+                `Repeated identical failure: ${modelError}`;
           } else {
             streak.lastErr = modelError;
             streak.count = 1;
@@ -531,7 +654,9 @@ export async function runCampaign({
       }
 
       if (hibernateBetweenJobs) {
-        await engine.call("hibernate", { closeCli: true, unloadLocal: false }).catch(() => {});
+        await engine
+          .call("hibernate", { closeCli: true, unloadLocal: false })
+          .catch(() => {});
       }
 
       state.updatedAt = new Date().toISOString();
@@ -541,8 +666,13 @@ export async function runCampaign({
 
     if (state.status === "running") {
       const allAborted = models.every((m) => !!state.abortedModels[m]);
-      state.status = allAborted ? "aborted" : Object.keys(state.abortedModels).length ? "partial" : "completed";
-      if (allAborted) state.stopReason = Object.values(state.abortedModels).join("; ");
+      state.status = allAborted
+        ? "aborted"
+        : Object.keys(state.abortedModels).length
+          ? "partial"
+          : "completed";
+      if (allAborted)
+        state.stopReason = Object.values(state.abortedModels).join("; ");
     }
   } catch (e) {
     state.status = "aborted";
@@ -550,7 +680,9 @@ export async function runCampaign({
     throw e;
   } finally {
     if (hibernateBetweenJobs) {
-      await engine.call("hibernate", { closeCli: true, unloadLocal: true }).catch(() => {});
+      await engine
+        .call("hibernate", { closeCli: true, unloadLocal: true })
+        .catch(() => {});
     }
     await engine.close().catch(() => {});
     await rm(tempRoot, { recursive: true, force: true }).catch(() => {});
@@ -565,13 +697,27 @@ export async function runCampaign({
       evaluatorErrors: summary.evaluatorErrors,
     };
     await atomicWriteJson(statePath, state).catch(() => {});
-    await atomicWriteJson(join(outDir, "summary.json"), summary).catch(() => {});
-    await writeFile(join(outDir, "report.md"), formatReport(summary) + "\n", "utf8").catch(() => {});
+    await atomicWriteJson(join(outDir, "summary.json"), summary).catch(
+      () => {},
+    );
+    await writeFile(
+      join(outDir, "report.md"),
+      formatReport(summary) + "\n",
+      "utf8",
+    ).catch(() => {});
 
     if (readyFile) {
       const target = resolve(repoRoot, readyFile);
       const tmp = `${target}.${process.pid}.tmp`;
-      const payload = JSON.stringify({ runId, status: state.status, stopReason: state.stopReason, outDir, completedCount: state.completedCount, totalPlanned: state.totalPlanned }) + "\n";
+      const payload =
+        JSON.stringify({
+          runId,
+          status: state.status,
+          stopReason: state.stopReason,
+          outDir,
+          completedCount: state.completedCount,
+          totalPlanned: state.totalPlanned,
+        }) + "\n";
       await writeFile(tmp, payload, "utf8").catch(() => {});
       await rename(tmp, target).catch(() => {});
     }
@@ -601,8 +747,14 @@ function parseCli(argv) {
     replayFailed: argv.includes("--replay-failed"),
     hibernateBetweenJobs: !argv.includes("--no-hibernate"),
     readyFile: get("--ready-file", ""),
-    turnTimeoutMs: Math.max(10000, Number(get("--turn-timeout-ms", "240000")) || 240000),
-    taskTimeoutMs: Math.max(30000, Number(get("--task-timeout-ms", "600000")) || 600000),
+    turnTimeoutMs: Math.max(
+      10000,
+      Number(get("--turn-timeout-ms", "240000")) || 240000,
+    ),
+    taskTimeoutMs: Math.max(
+      30000,
+      Number(get("--task-timeout-ms", "600000")) || 600000,
+    ),
     dryRun: argv.includes("--dry-run"),
   };
 }
@@ -617,8 +769,22 @@ if (import.meta.url === `file://${resolve(process.argv[1] || "")}`) {
   }
   if (opts.dryRun) {
     const tasks = selectTasks({ split: opts.split, ids: opts.taskIds });
-    const plan = buildJobPlan({ models: opts.models, tasks, configs: opts.configs, pairs: opts.pairs });
-    console.log(JSON.stringify({ totalJobs: plan.length, plan: plan.map((j) => ({ jobKey: j.jobKey, pairOrder: j.pairOrder })) }, null, 2));
+    const plan = buildJobPlan({
+      models: opts.models,
+      tasks,
+      configs: opts.configs,
+      pairs: opts.pairs,
+    });
+    console.log(
+      JSON.stringify(
+        {
+          totalJobs: plan.length,
+          plan: plan.map((j) => ({ jobKey: j.jobKey, pairOrder: j.pairOrder })),
+        },
+        null,
+        2,
+      ),
+    );
     process.exit(0);
   }
   runCampaign({

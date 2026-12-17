@@ -1,8 +1,12 @@
 // Build a portable, self-contained WebGL wallpaper using the shipping shader.
-import {build} from 'esbuild';
-import {writeFile} from 'node:fs/promises';
-const {outputFiles:[bundle]}=await build({
-  stdin:{resolveDir:process.cwd(), contents:`
+import { build } from "esbuild";
+import { writeFile } from "node:fs/promises";
+const {
+  outputFiles: [bundle],
+} = await build({
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: `
 import {createErg} from './ui/horizon/erg.js';
 import {ergPlayer} from './ui/horizon/ergAudio.js';
 import poster from './ui/erg.webp';
@@ -44,6 +48,14 @@ window.onkeydown=e=>{
   sync();
 };
 canvas.ondblclick=()=>document.fullscreenElement?document.exitFullscreen():canvas.requestFullscreen();
-init();`}, bundle:true,write:false,minify:true,loader:{'.webp':'dataurl'}
+init();`,
+  },
+  bundle: true,
+  write: false,
+  minify: true,
+  loader: { ".webp": "dataurl" },
 });
-await writeFile(process.argv[2] || '../Erg.html', `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Erg — The Long Vigil</title><style>body{margin:0;height:100vh;background:#312321 72% center/cover}canvas{width:100%;height:100%;display:block}</style><canvas aria-label="The Long Vigil. W toggles wind. M toggles music. Space pauses motion and audio. Double-click for fullscreen."></canvas><script>${bundle.text}</script>`);
+await writeFile(
+  process.argv[2] || "../Erg.html",
+  `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Erg — The Long Vigil</title><style>body{margin:0;height:100vh;background:#312321 72% center/cover}canvas{width:100%;height:100%;display:block}</style><canvas aria-label="The Long Vigil. W toggles wind. M toggles music. Space pauses motion and audio. Double-click for fullscreen."></canvas><script>${bundle.text}</script>`,
+);

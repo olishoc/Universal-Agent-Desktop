@@ -36,13 +36,18 @@ export function sandHeight(N, seed = 11) {
       // Grains: white noise softened over a pixel's neighbours (wrapping).
       let g = 0;
       for (let j = -1; j <= 1; j++)
-        for (let i = -1; i <= 1; i++) g += grain[((y + j + N) % N) * N + ((x + i + N) % N)] * (i || j ? 1 : 2);
+        for (let i = -1; i <= 1; i++)
+          g +=
+            grain[((y + j + N) % N) * N + ((x + i + N) % N)] * (i || j ? 1 : 2);
       g /= 10;
       // Wind ripples: long low ridges, bent by slow noise.
       const bend = periodic((x / N) * 4, (y / N) * 4, 4, seed + 3);
-      const ripple = Math.sin(2 * Math.PI * (9 * (y / N) + 1 * (x / N) + 0.55 * bend));
+      const ripple = Math.sin(
+        2 * Math.PI * (9 * (y / N) + 1 * (x / N) + 0.55 * bend),
+      );
       const swell = periodic((x / N) * 3, (y / N) * 3, 3, seed + 7);
-      h[y * N + x] = 0.7 * g + 0.12 * ripple * (0.5 + 0.5 * swell) + 0.18 * swell;
+      h[y * N + x] =
+        0.7 * g + 0.12 * ripple * (0.5 + 0.5 * swell) + 0.18 * swell;
     }
   return h;
 }
@@ -68,7 +73,8 @@ export function sandTile(N, dark, seed = 11) {
       const k = lambert >= 1 ? (lambert - 1) * lift : (lambert - 1) * sink;
       const albedo = (hash(x, y, seed + 19) - 0.5) * speck;
       const o = (y * N + x) * 4;
-      for (let c = 0; c < 3; c++) out[o + c] = base[c] + k * (c === 2 ? 0.86 : 1) + albedo;
+      for (let c = 0; c < 3; c++)
+        out[o + c] = base[c] + k * (c === 2 ? 0.86 : 1) + albedo;
       out[o + 3] = 255;
     }
   return out;
@@ -82,7 +88,9 @@ export function sandURL(dark, ratio = 1) {
   if (cache.has(key)) return cache.get(key);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = N;
-  canvas.getContext("2d").putImageData(new ImageData(sandTile(N, dark), N, N), 0, 0);
+  canvas
+    .getContext("2d")
+    .putImageData(new ImageData(sandTile(N, dark), N, N), 0, 0);
   const url = canvas.toDataURL("image/webp", 0.9);
   cache.set(key, url);
   return url;

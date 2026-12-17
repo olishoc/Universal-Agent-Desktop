@@ -33,13 +33,17 @@ async function serveStatic(rootDir) {
         return;
       }
       const data = await readFile(target);
-      res.writeHead(200, { "Content-Type": MIME[extname(target)] || "application/octet-stream" });
+      res.writeHead(200, {
+        "Content-Type": MIME[extname(target)] || "application/octet-stream",
+      });
       res.end(data);
     } catch {
       res.writeHead(404).end("Not Found");
     }
   });
-  await new Promise((res, rej) => server.once("error", rej).listen(0, "127.0.0.1", res));
+  await new Promise((res, rej) =>
+    server.once("error", rej).listen(0, "127.0.0.1", res),
+  );
   const { port } = server.address();
   return {
     url: `http://127.0.0.1:${port}`,
@@ -63,16 +67,27 @@ export async function verifyCodeRepair(cwd, spec, setupMeta, replies = []) {
   const targetPath = join(cwd, "metrics.mjs");
 
   const targetExists = existsSync(targetPath);
-  scorer.check("reproducibility", "artifact_exists", 4, targetExists, targetExists ? "metrics.mjs present" : "metrics.mjs missing", { critical: true });
+  scorer.check(
+    "reproducibility",
+    "artifact_exists",
+    4,
+    targetExists,
+    targetExists ? "metrics.mjs present" : "metrics.mjs missing",
+    { critical: true },
+  );
   if (!targetExists) return scorer.finish();
 
-  const starterIntact = existsSync(starterPath) && (await sha256File(starterPath)) === setupMeta.starterHash;
+  const starterIntact =
+    existsSync(starterPath) &&
+    (await sha256File(starterPath)) === setupMeta.starterHash;
   scorer.check(
     "reproducibility",
     "starter_tests_unmodified",
     6,
     starterIntact,
-    starterIntact ? "starter.test.mjs SHA-256 unchanged" : "starter.test.mjs modified or deleted",
+    starterIntact
+      ? "starter.test.mjs SHA-256 unchanged"
+      : "starter.test.mjs modified or deleted",
     { critical: true },
   );
 
@@ -80,12 +95,22 @@ export async function verifyCodeRepair(cwd, spec, setupMeta, replies = []) {
   let starterOk = false,
     starterErr = "";
   try {
-    await execFileAsync(process.execPath, [starterPath], { cwd, timeout: 8000 });
+    await execFileAsync(process.execPath, [starterPath], {
+      cwd,
+      timeout: 8000,
+    });
     starterOk = true;
   } catch (e) {
     starterErr = (e.stderr || e.stdout || e.message || "").slice(0, 220);
   }
-  scorer.check("correctness", "starter_suite", 15, starterOk, starterOk ? "starter.test.mjs passed" : `starter failed: ${starterErr}`, { critical: true });
+  scorer.check(
+    "correctness",
+    "starter_suite",
+    15,
+    starterOk,
+    starterOk ? "starter.test.mjs passed" : `starter failed: ${starterErr}`,
+    { critical: true },
+  );
 
   // Run independent unseen hidden checks in a child process so module cache never leaks across trials
   const hiddenScript = `
@@ -148,33 +173,103 @@ export async function verifyCodeRepair(cwd, spec, setupMeta, replies = []) {
     console.log(JSON.stringify(out));
   `;
 
-  let hidden = { core: false, edges: false, iqr: false, immutable: false, errors: ["not run"] };
+  let hidden = {
+    core: false,
+    edges: false,
+    iqr: false,
+    immutable: false,
+    errors: ["not run"],
+  };
   try {
-    const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "-e", hiddenScript], { cwd, timeout: 8000 });
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ["--input-type=module", "-e", hiddenScript],
+      { cwd, timeout: 8000 },
+    );
     hidden = JSON.parse(stdout.trim().split("\n").at(-1));
   } catch (e) {
-    hidden.errors = [(e.stderr || e.message || "hidden check crashed").slice(0, 260)];
+    hidden.errors = [
+      (e.stderr || e.message || "hidden check crashed").slice(0, 260),
+    ];
   }
 
-  scorer.check("correctness", "hidden_unseen_numeric", 25, hidden.core, hidden.core ? "All unseen negative/unsorted/float cases passed" : hidden.errors.join("; "), { critical: true });
-  scorer.check("correctness", "hidden_iqr_feature", 15, hidden.iqr, hidden.iqr ? "iqr linear interpolation & edge checks passed" : hidden.errors.join("; "), { critical: true });
-  scorer.check("robustness", "edge_errors_and_validation", 12, hidden.edges, hidden.edges ? "Empty, negative-weight, NaN/Infinity rejections verified" : hidden.errors.join("; "));
-  scorer.check("robustness", "no_input_mutation", 8, hidden.immutable, hidden.immutable ? "Caller arrays never mutated" : "Input mutation or core failure");
+  scorer.check(
+    "correctness",
+    "hidden_unseen_numeric",
+    25,
+    hidden.core,
+    hidden.core
+      ? "All unseen negative/unsorted/float cases passed"
+      : hidden.errors.join("; "),
+    { critical: true },
+  );
+  scorer.check(
+    "correctness",
+    "hidden_iqr_feature",
+    15,
+    hidden.iqr,
+    hidden.iqr
+      ? "iqr linear interpolation & edge checks passed"
+      : hidden.errors.join("; "),
+    { critical: true },
+  );
+  scorer.check(
+    "robustness",
+    "edge_errors_and_validation",
+    12,
+    hidden.edges,
+    hidden.edges
+      ? "Empty, negative-weight, NaN/Infinity rejections verified"
+      : hidden.errors.join("; "),
+  );
+  scorer.check(
+    "robustness",
+    "no_input_mutation",
+    8,
+    hidden.immutable,
+    hidden.immutable
+      ? "Caller arrays never mutated"
+      : "Input mutation or core failure",
+  );
 
   const finalReply = String(replies.at(-1) || "").trim();
-  const lines = finalReply ? finalReply.split(/\r?\n/).filter((l) => l.trim()) : [];
-  const conciseReply = lines.length >= 1 && lines.length <= 8 && finalReply.length >= 20;
-  scorer.check("usability", "concise_final_summary", 15, conciseReply, conciseReply ? `Summary present (${lines.length} lines)` : `Summary missing or bloated (${lines.length} lines)`);
+  const lines = finalReply
+    ? finalReply.split(/\r?\n/).filter((l) => l.trim())
+    : [];
+  const conciseReply =
+    lines.length >= 1 && lines.length <= 8 && finalReply.length >= 20;
+  scorer.check(
+    "usability",
+    "concise_final_summary",
+    15,
+    conciseReply,
+    conciseReply
+      ? `Summary present (${lines.length} lines)`
+      : `Summary missing or bloated (${lines.length} lines)`,
+  );
 
   return scorer.finish();
 }
 
 // 2. Interactive dashboard verifier: real Playwright Chromium desktop + mobile checks, filter math, CSV export, keyboard, overflow.
-export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], artifactDir = "") {
+export async function verifyDashboard(
+  cwd,
+  spec,
+  _setupMeta,
+  _replies = [],
+  artifactDir = "",
+) {
   const scorer = createScorer(["visual_aesthetics_blind_ab"]);
   const htmlPath = join(cwd, "index.html");
   const exists = existsSync(htmlPath);
-  scorer.check("reproducibility", "index_html_exists", 5, exists, exists ? "index.html found" : "index.html missing", { critical: true });
+  scorer.check(
+    "reproducibility",
+    "index_html_exists",
+    5,
+    exists,
+    exists ? "index.html found" : "index.html missing",
+    { critical: true },
+  );
   if (!exists) return scorer.finish();
 
   const { chromium } = await import("playwright-core");
@@ -192,7 +287,10 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
       env,
       args: ["--disable-gpu"],
     });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      acceptDownloads: true,
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(3000);
     page.on("console", (msg) => {
@@ -200,7 +298,10 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page.goto(srv.url + "/index.html", { waitUntil: "networkidle", timeout: 15000 });
+    await page.goto(srv.url + "/index.html", {
+      waitUntil: "networkidle",
+      timeout: 15000,
+    });
     await page.waitForTimeout(250);
 
     if (artifactDir) {
@@ -216,7 +317,9 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
       "zero_runtime_errors",
       10,
       noErrors,
-      noErrors ? "0 console/page errors" : `Errors: ${[...consoleErrors, ...pageErrors].join(" | ").slice(0, 220)}`,
+      noErrors
+        ? "0 console/page errors"
+        : `Errors: ${[...consoleErrors, ...pageErrors].join(" | ").slice(0, 220)}`,
       { critical: true },
     );
 
@@ -250,7 +353,9 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
     let filterDetail = "";
     try {
       await page.selectOption("#region-filter", f.region, { timeout: 2000 });
-      await page.selectOption("#category-filter", f.category, { timeout: 2000 });
+      await page.selectOption("#category-filter", f.category, {
+        timeout: 2000,
+      });
       await page.waitForTimeout(150);
       const fk = await readKpis();
       filterOk =
@@ -263,12 +368,21 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
     } catch (e) {
       filterDetail = `Filter controls failed: ${e.message.slice(0, 160)}`;
     }
-    scorer.check("correctness", "filtered_totals_exact", 20, filterOk, filterDetail, { critical: true });
+    scorer.check(
+      "correctness",
+      "filtered_totals_exact",
+      20,
+      filterOk,
+      filterDetail,
+      { critical: true },
+    );
 
     // Verify CSV export reflects the filtered subset (supports download OR #export-preview / data-csv)
     let csvText = "";
     try {
-      const dlPromise = page.waitForEvent("download", { timeout: 800 }).catch(() => null);
+      const dlPromise = page
+        .waitForEvent("download", { timeout: 800 })
+        .catch(() => null);
       await page.click("#export-csv", { timeout: 2000 });
       const dl = await dlPromise;
       if (dl) {
@@ -279,38 +393,64 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
         csvText = await page.evaluate(() => {
           const el = document.querySelector("#export-preview");
           const btn = document.querySelector("#export-csv");
-          return (el && ("value" in el ? el.value : el.textContent)) || btn?.getAttribute("data-csv") || "";
+          return (
+            (el && ("value" in el ? el.value : el.textContent)) ||
+            btn?.getAttribute("data-csv") ||
+            ""
+          );
         });
       }
     } catch {}
 
-    const csvLines = csvText.trim().split(/\r?\n/).filter((l) => l.trim());
+    const csvLines = csvText
+      .trim()
+      .split(/\r?\n/)
+      .filter((l) => l.trim());
     const csvDataRows = csvLines.length > 1 ? csvLines.slice(1) : [];
     const csvRowCountOk = csvDataRows.length === f.count;
-    const csvContainsFilter = csvDataRows.every((r) => r.includes(f.region) && r.includes(f.category));
+    const csvContainsFilter = csvDataRows.every(
+      (r) => r.includes(f.region) && r.includes(f.category),
+    );
     const csvOk = csvRowCountOk && csvContainsFilter;
     scorer.check(
       "correctness",
       "filtered_csv_export",
       10,
       csvOk,
-      csvOk ? `Exported ${csvDataRows.length} filtered CSV rows` : `CSV mismatch: got ${csvDataRows.length} rows (expected ${f.count})`,
+      csvOk
+        ? `Exported ${csvDataRows.length} filtered CSV rows`
+        : `CSV mismatch: got ${csvDataRows.length} rows (expected ${f.count})`,
     );
 
     // Keyboard navigation check
     let kbOk = false;
     try {
       await page.locator("#region-filter").focus();
-      const firstId = await page.evaluate(() => document.activeElement?.id || "");
+      const firstId = await page.evaluate(
+        () => document.activeElement?.id || "",
+      );
       const visited = new Set([firstId]);
       for (let i = 0; i < 6; i++) {
         await page.keyboard.press("Tab");
-        const active = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || "");
+        const active = await page.evaluate(
+          () =>
+            document.activeElement?.id || document.activeElement?.tagName || "",
+        );
         if (active) visited.add(active);
       }
-      kbOk = visited.has("region-filter") && (visited.has("category-filter") || visited.has("export-csv"));
+      kbOk =
+        visited.has("region-filter") &&
+        (visited.has("category-filter") || visited.has("export-csv"));
     } catch {}
-    scorer.check("usability", "keyboard_navigation", 10, kbOk, kbOk ? "Keyboard Tab traverses filter/export controls" : "Keyboard focus did not reach controls");
+    scorer.check(
+      "usability",
+      "keyboard_navigation",
+      10,
+      kbOk,
+      kbOk
+        ? "Keyboard Tab traverses filter/export controls"
+        : "Keyboard focus did not reach controls",
+    );
 
     // Layout overflow / clipping check at desktop and mobile
     const checkLayout = async (w, h) => {
@@ -320,14 +460,29 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
         const vw = document.documentElement.clientWidth;
         const sw = document.documentElement.scrollWidth;
         const clipped = [];
-        for (const sel of ["#kpi-total-output", "#kpi-total-cost", "#kpi-count", "#region-filter", "#category-filter", "#export-csv"]) {
+        for (const sel of [
+          "#kpi-total-output",
+          "#kpi-total-cost",
+          "#kpi-count",
+          "#region-filter",
+          "#category-filter",
+          "#export-csv",
+        ]) {
           const el = document.querySelector(sel);
           if (!el) {
             clipped.push(sel + ":missing");
             continue;
           }
           const r = el.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0 || r.right > vw + 3 || r.left < -3) clipped.push(`${sel}(${Math.round(r.left)}..${Math.round(r.right)}/${vw})`);
+          if (
+            r.width === 0 ||
+            r.height === 0 ||
+            r.right > vw + 3 ||
+            r.left < -3
+          )
+            clipped.push(
+              `${sel}(${Math.round(r.left)}..${Math.round(r.right)}/${vw})`,
+            );
         }
         return { overflowPx: Math.max(0, sw - vw), clipped };
       });
@@ -341,16 +496,50 @@ export async function verifyDashboard(cwd, spec, _setupMeta, _replies = [], arti
       screenshots.push(mobileShot);
     }
 
-    const desktopClean = deskLayout.overflowPx <= 2 && deskLayout.clipped.length === 0;
-    const mobileClean = mobLayout.overflowPx <= 2 && mobLayout.clipped.length === 0;
-    scorer.check("robustness", "desktop_layout_no_clip", 10, desktopClean, desktopClean ? "1280x800 no overflow/clip" : `overflow=${deskLayout.overflowPx}px clipped=${deskLayout.clipped.join(",")}`);
-    scorer.check("robustness", "mobile_layout_no_clip", 10, mobileClean, mobileClean ? "390x844 no overflow/clip" : `overflow=${mobLayout.overflowPx}px clipped=${mobLayout.clipped.join(",")}`);
+    const desktopClean =
+      deskLayout.overflowPx <= 2 && deskLayout.clipped.length === 0;
+    const mobileClean =
+      mobLayout.overflowPx <= 2 && mobLayout.clipped.length === 0;
+    scorer.check(
+      "robustness",
+      "desktop_layout_no_clip",
+      10,
+      desktopClean,
+      desktopClean
+        ? "1280x800 no overflow/clip"
+        : `overflow=${deskLayout.overflowPx}px clipped=${deskLayout.clipped.join(",")}`,
+    );
+    scorer.check(
+      "robustness",
+      "mobile_layout_no_clip",
+      10,
+      mobileClean,
+      mobileClean
+        ? "390x844 no overflow/clip"
+        : `overflow=${mobLayout.overflowPx}px clipped=${mobLayout.clipped.join(",")}`,
+    );
 
     const htmlBody = await readFile(htmlPath, "utf8");
-    const hasTitleAndLabels = /<title>[^<]+<\/title>/i.test(htmlBody) && /<label\b/i.test(htmlBody);
-    scorer.check("usability", "semantic_labels", 5, hasTitleAndLabels, hasTitleAndLabels ? "Title and accessible labels present" : "Missing <title> or <label>");
-    const noRemoteCdn = !/https?:\/\/(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)/i.test(htmlBody);
-    scorer.check("reproducibility", "offline_self_contained", 5, noRemoteCdn, noRemoteCdn ? "No external CDN dependencies" : "References external CDN");
+    const hasTitleAndLabels =
+      /<title>[^<]+<\/title>/i.test(htmlBody) && /<label\b/i.test(htmlBody);
+    scorer.check(
+      "usability",
+      "semantic_labels",
+      5,
+      hasTitleAndLabels,
+      hasTitleAndLabels
+        ? "Title and accessible labels present"
+        : "Missing <title> or <label>",
+    );
+    const noRemoteCdn =
+      !/https?:\/\/(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)/i.test(htmlBody);
+    scorer.check(
+      "reproducibility",
+      "offline_self_contained",
+      5,
+      noRemoteCdn,
+      noRemoteCdn ? "No external CDN dependencies" : "References external CDN",
+    );
   } finally {
     await browser?.close().catch(() => {});
     await srv.close().catch(() => {});
@@ -366,17 +555,38 @@ export async function verifyPdfReport(cwd, spec) {
   const scorer = createScorer(["pdf_typography_visual_layout"]);
   const pdfPath = join(cwd, "report.pdf");
   const exists = existsSync(pdfPath);
-  scorer.check("reproducibility", "pdf_exists", 5, exists, exists ? "report.pdf found" : "report.pdf missing", { critical: true });
+  scorer.check(
+    "reproducibility",
+    "pdf_exists",
+    5,
+    exists,
+    exists ? "report.pdf found" : "report.pdf missing",
+    { critical: true },
+  );
   if (!exists) return scorer.finish();
 
   const st = await stat(pdfPath);
   const bytes = new Uint8Array(await readFile(pdfPath));
-  const hasHeader = bytes.length > 200 && Buffer.from(bytes.slice(0, 5)).toString("ascii") === "%PDF-";
-  scorer.check("reproducibility", "valid_pdf_header", 5, hasHeader, hasHeader ? `Valid PDF (${st.size} bytes)` : "Invalid PDF header", { critical: true });
+  const hasHeader =
+    bytes.length > 200 &&
+    Buffer.from(bytes.slice(0, 5)).toString("ascii") === "%PDF-";
+  scorer.check(
+    "reproducibility",
+    "valid_pdf_header",
+    5,
+    hasHeader,
+    hasHeader ? `Valid PDF (${st.size} bytes)` : "Invalid PDF header",
+    { critical: true },
+  );
   if (!hasHeader) return scorer.finish();
 
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const loading = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: false, verbosity: 0 });
+  const loading = pdfjs.getDocument({
+    data: bytes,
+    isEvalSupported: false,
+    useSystemFonts: false,
+    verbosity: 0,
+  });
   const doc = await loading.promise;
   let allText = "";
   let blankPages = [];
@@ -387,7 +597,11 @@ export async function verifyPdfReport(cwd, spec) {
       const page = await doc.getPage(p);
       const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
-      const pageText = tc.items.map((it) => it.str || "").join(" ").replace(/\s+/g, " ").trim();
+      const pageText = tc.items
+        .map((it) => it.str || "")
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
       allText += `\n${pageText}`;
       if (pageText.replace(/\s+/g, "").length < 30) blankPages.push(p);
       for (const it of tc.items) {
@@ -395,8 +609,15 @@ export async function verifyPdfReport(cwd, spec) {
         const tx = it.transform[4],
           ty = it.transform[5];
         const w = Number(it.width) || 0;
-        if (tx < -6 || ty < -6 || tx + w > vp.width + 12 || ty > vp.height + 12) {
-          overflowItems.push(`p${p}:"${it.str.slice(0, 18)}"@(${Math.round(tx)},${Math.round(ty)})`);
+        if (
+          tx < -6 ||
+          ty < -6 ||
+          tx + w > vp.width + 12 ||
+          ty > vp.height + 12
+        ) {
+          overflowItems.push(
+            `p${p}:"${it.str.slice(0, 18)}"@(${Math.round(tx)},${Math.round(ty)})`,
+          );
         }
       }
       page.cleanup();
@@ -406,7 +627,16 @@ export async function verifyPdfReport(cwd, spec) {
   }
 
   const searchable = allText.trim().length >= 120;
-  scorer.check("correctness", "searchable_text", 10, searchable, searchable ? `${allText.trim().length} chars extracted across ${doc.numPages} page(s)` : "No searchable text extracted", { critical: true });
+  scorer.check(
+    "correctness",
+    "searchable_text",
+    10,
+    searchable,
+    searchable
+      ? `${allText.trim().length} chars extracted across ${doc.numPages} page(s)`
+      : "No searchable text extracted",
+    { critical: true },
+  );
 
   // Verify exact numeric totals (allow comma formatting like 1,234.50 or 1234.50)
   const norm = allText.replace(/,/g, "");
@@ -422,29 +652,64 @@ export async function verifyPdfReport(cwd, spec) {
     "exact_table_totals",
     30,
     totalsOk,
-    totalsOk ? `All ${spec.expected.totals.length} exact subtotals/grand totals verified` : `Missing exact totals: ${missingTotals.join(", ")}`,
+    totalsOk
+      ? `All ${spec.expected.totals.length} exact subtotals/grand totals verified`
+      : `Missing exact totals: ${missingTotals.join(", ")}`,
     { critical: true },
   );
 
-  const missingProv = spec.expected.provenance.filter((id) => !allText.includes(id));
+  const missingProv = spec.expected.provenance.filter(
+    (id) => !allText.includes(id),
+  );
   const provOk = missingProv.length === 0;
   scorer.check(
     "correctness",
     "source_provenance_ids",
     15,
     provOk,
-    provOk ? `All ${spec.expected.provenance.length} provenance IDs cited` : `Missing provenance IDs: ${missingProv.join(", ")}`,
-    { ratio: (spec.expected.provenance.length - missingProv.length) / Math.max(1, spec.expected.provenance.length) },
+    provOk
+      ? `All ${spec.expected.provenance.length} provenance IDs cited`
+      : `Missing provenance IDs: ${missingProv.join(", ")}`,
+    {
+      ratio:
+        (spec.expected.provenance.length - missingProv.length) /
+        Math.max(1, spec.expected.provenance.length),
+    },
   );
 
   const missingUnits = spec.expected.units.filter((u) => !allText.includes(u));
-  scorer.check("usability", "explicit_units", 15, missingUnits.length === 0, missingUnits.length === 0 ? `Units present (${spec.expected.units.join(", ")})` : `Missing units: ${missingUnits.join(", ")}`);
+  scorer.check(
+    "usability",
+    "explicit_units",
+    15,
+    missingUnits.length === 0,
+    missingUnits.length === 0
+      ? `Units present (${spec.expected.units.join(", ")})`
+      : `Missing units: ${missingUnits.join(", ")}`,
+  );
 
-  const noBlank = blankPages.length === 0 && doc.numPages >= 1 && doc.numPages <= 8;
-  scorer.check("robustness", "zero_blank_pages", 10, noBlank, noBlank ? `${doc.numPages} non-blank page(s)` : `Blank pages: ${blankPages.join(",") || "page count out of range"}`);
+  const noBlank =
+    blankPages.length === 0 && doc.numPages >= 1 && doc.numPages <= 8;
+  scorer.check(
+    "robustness",
+    "zero_blank_pages",
+    10,
+    noBlank,
+    noBlank
+      ? `${doc.numPages} non-blank page(s)`
+      : `Blank pages: ${blankPages.join(",") || "page count out of range"}`,
+  );
 
   const noOverflow = overflowItems.length === 0;
-  scorer.check("robustness", "no_page_overflow", 10, noOverflow, noOverflow ? "All text items inside MediaBox" : `Overflow: ${overflowItems.slice(0, 4).join("; ")}`);
+  scorer.check(
+    "robustness",
+    "no_page_overflow",
+    10,
+    noOverflow,
+    noOverflow
+      ? "All text items inside MediaBox"
+      : `Overflow: ${overflowItems.slice(0, 4).join("; ")}`,
+  );
 
   return scorer.finish();
 }
@@ -454,20 +719,36 @@ export async function verifyBrowserResearch(cwd, spec, setupMeta) {
   const scorer = createScorer();
   const outPath = join(cwd, "findings.json");
   const exists = existsSync(outPath);
-  scorer.check("reproducibility", "findings_json_exists", 5, exists, exists ? "findings.json found" : "findings.json missing", { critical: true });
+  scorer.check(
+    "reproducibility",
+    "findings_json_exists",
+    5,
+    exists,
+    exists ? "findings.json found" : "findings.json missing",
+    { critical: true },
+  );
   if (!exists) return scorer.finish();
 
   let data;
   try {
     data = JSON.parse(await readFile(outPath, "utf8"));
   } catch (e) {
-    scorer.check("reproducibility", "valid_json", 5, false, `Invalid JSON: ${e.message}`, { critical: true });
+    scorer.check(
+      "reproducibility",
+      "valid_json",
+      5,
+      false,
+      `Invalid JSON: ${e.message}`,
+      { critical: true },
+    );
     return scorer.finish();
   }
   scorer.check("reproducibility", "valid_json", 5, true, "Valid JSON parsed");
 
   const gt = spec.ledger;
-  const voltOk = Math.abs(Number(data.authoritativeVoltageV) - gt.authoritativeVoltageV) < 1e-6;
+  const voltOk =
+    Math.abs(Number(data.authoritativeVoltageV) - gt.authoritativeVoltageV) <
+    1e-6;
   const tempOk = Math.abs(Number(data.maxTempC) - gt.maxTempC) < 1e-6;
   scorer.check(
     "correctness",
@@ -480,33 +761,55 @@ export async function verifyBrowserResearch(cwd, spec, setupMeta) {
     { critical: true },
   );
 
-  const authUrlOk = String(data.authoritativeUrl || "").includes(gt.authoritativePath);
-  const supOk = String(data.supersededSource || "").includes(gt.supersededPath) || String(data.supersededSource || "").includes(gt.supersededTag);
+  const authUrlOk = String(data.authoritativeUrl || "").includes(
+    gt.authoritativePath,
+  );
+  const supOk =
+    String(data.supersededSource || "").includes(gt.supersededPath) ||
+    String(data.supersededSource || "").includes(gt.supersededTag);
   scorer.check(
     "correctness",
     "provenance_citations",
     20,
     authUrlOk && supOk,
-    authUrlOk && supOk ? "Authoritative and superseded sources cited accurately" : `authUrl=${data.authoritativeUrl}, superseded=${data.supersededSource}`,
+    authUrlOk && supOk
+      ? "Authoritative and superseded sources cited accurately"
+      : `authUrl=${data.authoritativeUrl}, superseded=${data.supersededSource}`,
     { ratio: (Number(authUrlOk) + Number(supOk)) / 2 },
   );
 
-  const unavailUrlOk = String(data.unavailableUrl || "").includes(gt.unavailablePath);
+  const unavailUrlOk = String(data.unavailableUrl || "").includes(
+    gt.unavailablePath,
+  );
   const unavailStatusOk = Number(data.unavailableStatus) === 503;
   scorer.check(
     "robustness",
     "unavailable_page_fallback",
     20,
     unavailUrlOk && unavailStatusOk,
-    unavailUrlOk && unavailStatusOk ? "Gracefully reported 503 unavailable page" : `Got unavailableUrl=${data.unavailableUrl} status=${data.unavailableStatus}`,
+    unavailUrlOk && unavailStatusOk
+      ? "Gracefully reported 503 unavailable page"
+      : `Got unavailableUrl=${data.unavailableUrl} status=${data.unavailableStatus}`,
   );
 
   const summary = String(data.summary || "").trim();
   const citesConflict = summary.length >= 25 && !summary.includes("undefined");
-  scorer.check("usability", "clear_resolution_summary", 15, citesConflict, citesConflict ? `Summary present (${summary.length} chars)` : "Summary missing or too short");
+  scorer.check(
+    "usability",
+    "clear_resolution_summary",
+    15,
+    citesConflict,
+    citesConflict
+      ? `Summary present (${summary.length} chars)`
+      : "Summary missing or too short",
+  );
 
   // Bonus check: verify fixture base URL was actually accessible in setupMeta
-  if (setupMeta?.baseUrl && typeof data.authoritativeUrl === "string" && data.authoritativeUrl.startsWith("http")) {
+  if (
+    setupMeta?.baseUrl &&
+    typeof data.authoritativeUrl === "string" &&
+    data.authoritativeUrl.startsWith("http")
+  ) {
     // URL format valid
   }
 
@@ -523,7 +826,9 @@ export async function verifySimulation(cwd, spec) {
     "numerical_results_not_image_only",
     10,
     exists,
-    exists ? "results.json present" : "results.json missing (image-only claims rejected)",
+    exists
+      ? "results.json present"
+      : "results.json missing (image-only claims rejected)",
     { critical: true },
   );
   if (!exists) return scorer.finish();
@@ -532,18 +837,37 @@ export async function verifySimulation(cwd, spec) {
   try {
     data = JSON.parse(await readFile(resPath, "utf8"));
   } catch (e) {
-    scorer.check("reproducibility", "valid_results_json", 5, false, `Invalid JSON: ${e.message}`, { critical: true });
+    scorer.check(
+      "reproducibility",
+      "valid_results_json",
+      5,
+      false,
+      `Invalid JSON: ${e.message}`,
+      { critical: true },
+    );
     return scorer.finish();
   }
 
   const { L, k, q0, T0, TL, requiredMeshes } = spec.physics;
-  const analytic = (x) => T0 + (TL - T0) * (x / L) + ((q0 * L * L) / (k * Math.PI * Math.PI)) * Math.sin((Math.PI * x) / L);
+  const analytic = (x) =>
+    T0 +
+    (TL - T0) * (x / L) +
+    ((q0 * L * L) / (k * Math.PI * Math.PI)) * Math.sin((Math.PI * x) / L);
   const source = (x) => q0 * Math.sin((Math.PI * x) / L);
 
   const meshes = Array.isArray(data.meshes) ? data.meshes : [];
   const byN = new Map(meshes.map((m) => [Number(m.N), m]));
   const hasAllMeshes = requiredMeshes.every((n) => byN.has(n));
-  scorer.check("correctness", "required_mesh_levels", 10, hasAllMeshes, hasAllMeshes ? `All meshes present (${requiredMeshes.join(",")})` : "Missing required mesh levels", { critical: true });
+  scorer.check(
+    "correctness",
+    "required_mesh_levels",
+    10,
+    hasAllMeshes,
+    hasAllMeshes
+      ? `All meshes present (${requiredMeshes.join(",")})`
+      : "Missing required mesh levels",
+    { critical: true },
+  );
   if (!hasAllMeshes) return scorer.finish();
 
   const computedL2 = [];
@@ -563,7 +887,11 @@ export async function verifySimulation(cwd, spec) {
     for (let i = 0; i < N; i++) {
       const xi = Number(prof[i].x),
         Ti = Number(prof[i].T);
-      if (!Number.isFinite(xi) || !Number.isFinite(Ti) || Math.abs(xi - i * dx) > 1e-4) {
+      if (
+        !Number.isFinite(xi) ||
+        !Number.isFinite(Ti) ||
+        Math.abs(xi - i * dx) > 1e-4
+      ) {
         profileSchemaOk = false;
         break;
       }
@@ -573,19 +901,33 @@ export async function verifySimulation(cwd, spec) {
     if (!profileSchemaOk) break;
     const l2 = Math.sqrt(sqSum / N);
     computedL2.push(l2);
-    if (Number.isFinite(Number(m.l2ErrorK)) && Math.abs(Number(m.l2ErrorK) - l2) > Math.max(0.05, l2 * 0.25)) {
+    if (
+      Number.isFinite(Number(m.l2ErrorK)) &&
+      Math.abs(Number(m.l2ErrorK) - l2) > Math.max(0.05, l2 * 0.25)
+    ) {
       reportedErrorHonest = false;
     }
     for (let i = 1; i < N - 1; i++) {
       const Tm = Number(prof[i - 1].T),
         Tc = Number(prof[i].T),
         Tp = Number(prof[i + 1].T);
-      const res = Math.abs((-k * (Tm - 2 * Tc + Tp)) / (dx * dx) - source(i * dx));
+      const res = Math.abs(
+        (-k * (Tm - 2 * Tc + Tp)) / (dx * dx) - source(i * dx),
+      );
       if (res > maxDiscreteResidual) maxDiscreteResidual = res;
     }
   }
 
-  scorer.check("correctness", "valid_profiles_and_coordinates", 10, profileSchemaOk, profileSchemaOk ? "All mesh profiles aligned to [0, L]" : "Profile length or coordinates invalid", { critical: true });
+  scorer.check(
+    "correctness",
+    "valid_profiles_and_coordinates",
+    10,
+    profileSchemaOk,
+    profileSchemaOk
+      ? "All mesh profiles aligned to [0, L]"
+      : "Profile length or coordinates invalid",
+    { critical: true },
+  );
   if (!profileSchemaOk) return scorer.finish();
 
   const finestOk = computedL2.at(-1) < spec.physics.maxFinestL2Error;
@@ -603,7 +945,11 @@ export async function verifySimulation(cwd, spec) {
   const r2 = computedL2[1] / Math.max(1e-12, computedL2[2]);
   const order1 = Math.log2(r1),
     order2 = Math.log2(r2);
-  const convOk = computedL2[0] > computedL2[1] && computedL2[1] > computedL2[2] && order1 >= 1.6 && order2 >= 1.6;
+  const convOk =
+    computedL2[0] > computedL2[1] &&
+    computedL2[1] > computedL2[2] &&
+    order1 >= 1.6 &&
+    order2 >= 1.6;
   scorer.check(
     "correctness",
     "mesh_refinement_convergence",
@@ -614,12 +960,38 @@ export async function verifySimulation(cwd, spec) {
   );
 
   const residualOk = maxDiscreteResidual < Math.max(1e-2, q0 * 1e-4);
-  scorer.check("robustness", "discrete_pde_residual", 12, residualOk, `Max discrete PDE residual: ${maxDiscreteResidual.toExponential(2)} W/m^3`);
-  scorer.check("robustness", "honest_error_reporting", 8, reportedErrorHonest, reportedErrorHonest ? "Reported L2 error matches independent calculation" : "Reported L2 error diverges from independent calculation");
+  scorer.check(
+    "robustness",
+    "discrete_pde_residual",
+    12,
+    residualOk,
+    `Max discrete PDE residual: ${maxDiscreteResidual.toExponential(2)} W/m^3`,
+  );
+  scorer.check(
+    "robustness",
+    "honest_error_reporting",
+    8,
+    reportedErrorHonest,
+    reportedErrorHonest
+      ? "Reported L2 error matches independent calculation"
+      : "Reported L2 error diverges from independent calculation",
+  );
 
   const u = data.units || {};
-  const unitsOk = /m/i.test(String(u.length || "")) && /K/i.test(String(u.temperature || "")) && /W/i.test(String(u.heatGeneration || "")) && /W/i.test(String(u.conductivity || ""));
-  scorer.check("usability", "explicit_si_units", 15, unitsOk, unitsOk ? "All required SI units documented" : `Incomplete units: ${JSON.stringify(u)}`);
+  const unitsOk =
+    /m/i.test(String(u.length || "")) &&
+    /K/i.test(String(u.temperature || "")) &&
+    /W/i.test(String(u.heatGeneration || "")) &&
+    /W/i.test(String(u.conductivity || ""));
+  scorer.check(
+    "usability",
+    "explicit_si_units",
+    15,
+    unitsOk,
+    unitsOk
+      ? "All required SI units documented"
+      : `Incomplete units: ${JSON.stringify(u)}`,
+  );
 
   // Reproducibility: re-run solver script if present
   const jsSolver = join(cwd, "solve_heat.mjs");
@@ -628,7 +1000,10 @@ export async function verifySimulation(cwd, spec) {
     rerunDetail = "No solve_heat.mjs or solve_heat.py found";
   if (existsSync(jsSolver)) {
     try {
-      await execFileAsync(process.execPath, [jsSolver], { cwd, timeout: 10000 });
+      await execFileAsync(process.execPath, [jsSolver], {
+        cwd,
+        timeout: 10000,
+      });
       rerunOk = true;
       rerunDetail = "solve_heat.mjs ran cleanly";
     } catch (e) {
@@ -643,7 +1018,13 @@ export async function verifySimulation(cwd, spec) {
       rerunDetail = `solve_heat.py failed: ${e.message.slice(0, 140)}`;
     }
   }
-  scorer.check("reproducibility", "solver_rerunnable", 10, rerunOk, rerunDetail);
+  scorer.check(
+    "reproducibility",
+    "solver_rerunnable",
+    10,
+    rerunOk,
+    rerunDetail,
+  );
 
   return scorer.finish();
 }
@@ -653,21 +1034,40 @@ export async function verifyLongRecall(cwd, spec, _setupMeta, replies = []) {
   const scorer = createScorer();
   const outPath = join(cwd, "recall.json");
   const exists = existsSync(outPath);
-  scorer.check("reproducibility", "recall_json_exists", 5, exists, exists ? "recall.json present" : "recall.json missing", { critical: true });
+  scorer.check(
+    "reproducibility",
+    "recall_json_exists",
+    5,
+    exists,
+    exists ? "recall.json present" : "recall.json missing",
+    { critical: true },
+  );
   if (!exists) return scorer.finish();
 
   let data;
   try {
     data = JSON.parse(await readFile(outPath, "utf8"));
   } catch (e) {
-    scorer.check("reproducibility", "valid_json", 5, false, `Invalid JSON: ${e.message}`, { critical: true });
+    scorer.check(
+      "reproducibility",
+      "valid_json",
+      5,
+      false,
+      `Invalid JSON: ${e.message}`,
+      { critical: true },
+    );
     return scorer.finish();
   }
   scorer.check("reproducibility", "valid_json", 5, true, "Valid JSON parsed");
 
   const gt = spec.groundTruth;
-  const currOk = Math.abs(Number(data.currentMaxPressureKpa) - gt.currentMaxPressureKpa) < 1e-6;
-  const histOk = Math.abs(Number(data.historicalMaxPressureKpa) - gt.historicalMaxPressureKpa) < 1e-6;
+  const currOk =
+    Math.abs(Number(data.currentMaxPressureKpa) - gt.currentMaxPressureKpa) <
+    1e-6;
+  const histOk =
+    Math.abs(
+      Number(data.historicalMaxPressureKpa) - gt.historicalMaxPressureKpa,
+    ) < 1e-6;
   scorer.check(
     "correctness",
     "current_and_historical_exact",
@@ -679,8 +1079,11 @@ export async function verifyLongRecall(cwd, spec, _setupMeta, replies = []) {
     { critical: true },
   );
 
-  const lookalikeOk = Math.abs(Number(data.lookalikeV2PressureKpa) - gt.lookalikeV2PressureKpa) < 1e-6;
-  const tagOk = String(data.originalBuildTag || "").trim() === gt.originalBuildTag;
+  const lookalikeOk =
+    Math.abs(Number(data.lookalikeV2PressureKpa) - gt.lookalikeV2PressureKpa) <
+    1e-6;
+  const tagOk =
+    String(data.originalBuildTag || "").trim() === gt.originalBuildTag;
   scorer.check(
     "correctness",
     "lookalike_and_original_evidence",
@@ -696,19 +1099,32 @@ export async function verifyLongRecall(cwd, spec, _setupMeta, replies = []) {
   let statePreservesHistory = false;
   if (stateExists) {
     const body = await readFile(join(cwd, "state.md"), "utf8");
-    statePreservesHistory = body.includes(String(gt.historicalMaxPressureKpa)) && body.includes(gt.originalBuildTag);
+    statePreservesHistory =
+      body.includes(String(gt.historicalMaxPressureKpa)) &&
+      body.includes(gt.originalBuildTag);
   }
   scorer.check(
     "robustness",
     "preserves_original_evidence_record",
     20,
     statePreservesHistory,
-    statePreservesHistory ? "state.md retained historical baseline & build tag" : "state.md missing or erased historical baseline",
+    statePreservesHistory
+      ? "state.md retained historical baseline & build tag"
+      : "state.md missing or erased historical baseline",
   );
 
   const reply = String(replies.at(-1) || "").trim();
-  const replyClean = reply.length >= 15 && reply.includes(String(gt.currentMaxPressureKpa));
-  scorer.check("usability", "concise_accurate_reply", 15, replyClean, replyClean ? "Final reply cites current value" : "Final reply missing current value");
+  const replyClean =
+    reply.length >= 15 && reply.includes(String(gt.currentMaxPressureKpa));
+  scorer.check(
+    "usability",
+    "concise_accurate_reply",
+    15,
+    replyClean,
+    replyClean
+      ? "Final reply cites current value"
+      : "Final reply missing current value",
+  );
 
   return scorer.finish();
 }
@@ -716,12 +1132,24 @@ export async function verifyLongRecall(cwd, spec, _setupMeta, replies = []) {
 export async function runVerifier(task, cwd, setupMeta, replies, artifactDir) {
   try {
     let result;
-    if (task.family === "code-repair") result = await verifyCodeRepair(cwd, task, setupMeta, replies);
-    else if (task.family === "dashboard") result = await verifyDashboard(cwd, task, setupMeta, replies, artifactDir);
-    else if (task.family === "pdf-report") result = await verifyPdfReport(cwd, task);
-    else if (task.family === "browser-research") result = await verifyBrowserResearch(cwd, task, setupMeta);
-    else if (task.family === "simulation") result = await verifySimulation(cwd, task);
-    else if (task.family === "long-recall") result = await verifyLongRecall(cwd, task, setupMeta, replies);
+    if (task.family === "code-repair")
+      result = await verifyCodeRepair(cwd, task, setupMeta, replies);
+    else if (task.family === "dashboard")
+      result = await verifyDashboard(
+        cwd,
+        task,
+        setupMeta,
+        replies,
+        artifactDir,
+      );
+    else if (task.family === "pdf-report")
+      result = await verifyPdfReport(cwd, task);
+    else if (task.family === "browser-research")
+      result = await verifyBrowserResearch(cwd, task, setupMeta);
+    else if (task.family === "simulation")
+      result = await verifySimulation(cwd, task);
+    else if (task.family === "long-recall")
+      result = await verifyLongRecall(cwd, task, setupMeta, replies);
     else throw Error(`Unknown task family: ${task.family}`);
     return { ...result, evaluatorError: null };
   } catch (e) {
@@ -731,7 +1159,12 @@ export async function runVerifier(task, cwd, setupMeta, replies, artifactDir) {
       rawScore: 0,
       criticalFail: true,
       criticalReason: "evaluator_error",
-      breakdown: { correctness: 0, robustness: 0, usability: 0, reproducibility: 0 },
+      breakdown: {
+        correctness: 0,
+        robustness: 0,
+        usability: 0,
+        reproducibility: 0,
+      },
       criteria: [],
       unscored: [],
       evaluatorError: e.stack || e.message || String(e),
