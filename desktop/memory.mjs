@@ -207,15 +207,32 @@ export function memoryStore(root) {
       .filter((m) => m.score > 0.24 || m.exact || m.symbol || m.keyword)
       .sort((a, b) => Number(b.exact) - Number(a.exact) || b.rank - a.rank);
   }
-  function recall(cwd, session, prompt, budget = 1800, maxItems = 4) {
+  function recall(
+    cwd,
+    session,
+    prompt,
+    budget = 1800,
+    maxItems = 4,
+    strict = false,
+  ) {
     const question = prompt
       .split(
         /--- Attached file:|--- Sunflower|--- Connected source|\s+Supergoal protocol \(Pi Desktop runs you in rounds/,
       )[0]
       .trim();
     if (question.length < 6) return [];
-    const found = search(cwd, question, session).filter(
-      (m) => m.score > 0.42 || m.exact || m.symbol || m.keyword,
+    if (
+      strict &&
+      ((terms(question).size < 3 && !symbols(question).size) ||
+        /^Inspect \.uad-job-/i.test(question))
+    )
+      return [];
+    const found = search(cwd, question, session).filter((m) =>
+      strict
+        ? m.exact ||
+          (m.symbol && m.score > 0.32) ||
+          (m.keyword && m.score > 0.48)
+        : m.score > 0.42 || m.exact || m.symbol || m.keyword,
     );
     const seen = new Set(),
       out = [],

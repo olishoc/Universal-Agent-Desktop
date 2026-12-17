@@ -759,7 +759,11 @@ function parseCli(argv) {
   };
 }
 
-if (import.meta.url === `file://${resolve(process.argv[1] || "")}`) {
+import { pathToFileURL } from "node:url";
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
   const opts = parseCli(process.argv.slice(2));
   if (!opts.models.length) {
     console.error(

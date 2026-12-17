@@ -28,9 +28,31 @@ test("worktree diff, safe apply (tracked + untracked), conflict guard and discar
       { cwd: repo },
     );
   g("init", "-q");
+  g("config", "core.autocrlf", "false");
   await writeFile(join(repo, "a.txt"), "line1\nline2\n");
   g("add", ".");
   g("commit", "-qm", "init");
+
+  const committed = join(area, "worker-é");
+  g("worktree", "add", "-q", "-b", "workspace/committed", committed, "HEAD");
+  await writeFile(join(committed, "committed.txt"), "submitted\n");
+  g("-C", committed, "add", ".");
+  g("-C", committed, "commit", "-qm", "worker");
+  const binary = Buffer.from([0, 255, 1, 0, 9, 10]);
+  await writeFile(join(committed, "résumé.bin"), binary);
+  await writeFile(join(committed, "big.txt"), "x".repeat(4200000));
+  await assert.rejects(applyWorktree(repo, committed, true), /maxBuffer/i);
+  assert.equal((await readFile(join(committed, "big.txt"))).length, 4200000);
+  await rm(join(committed, "big.txt"));
+  const outcome = await applyWorktree(repo, committed, true);
+  assert.ok(outcome.applied && outcome.removed);
+  assert.deepEqual(await readFile(join(repo, "résumé.bin")), binary);
+  assert.equal(
+    (await readFile(join(repo, "committed.txt"), "utf8")).trim(),
+    "submitted",
+  );
+  g("add", ".");
+  g("commit", "-qm", "applied worker");
 
   // Worker 1: tracked edit + untracked file
   const wt1 = join(area, "claude-1");

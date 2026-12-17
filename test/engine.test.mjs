@@ -173,6 +173,28 @@ test(
     const fork = await call("fork", { id: first.id });
     assert.notEqual(fork.id, first.id);
     assert.equal((await call("list")).length, 3);
+    const bg = await call("run", {
+      ...opts,
+      id: fork.id,
+      mode: "code",
+      jobWake: true,
+      prompt: "run_background test",
+    });
+    assert.ok(bg.background?.marker, JSON.stringify(bg.rows.slice(-2)));
+    assert.equal(
+      await call("watchReady", {
+        cwd: opts.cwd,
+        id: "job-test",
+        marker: bg.background.marker,
+        until: Date.now() + 8000,
+      }),
+      true,
+    );
+    const fsJob = await import("node:fs/promises");
+    assert.match(
+      await fsJob.readFile(opts.cwd + "/" + bg.background.log, "utf8"),
+      /^EXIT OK[\s\S]*job-ok/,
+    );
     const write = {
       ...opts,
       mode: "code",

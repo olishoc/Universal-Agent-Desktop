@@ -1,19 +1,20 @@
 import { promisify } from "node:util";
 import { execFile, spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import {
   mkdir,
   realpath,
   readdir,
   stat,
   readFile,
-  copyFile,
-  access,
+  mkdtemp,
+  rm,
 } from "node:fs/promises";
 import { join, dirname, relative, resolve, isAbsolute, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { review, locate, vendors } from "./review.mjs";
 const exec = promisify(execFile);
-async function git(cwd, args) {
+async function rawGit(cwd, args, env = process.env) {
   return (
     await exec(
       "git",
@@ -25,9 +26,12 @@ async function git(cwd, args) {
         "core.fsmonitor=false",
         ...args,
       ],
-      { cwd, timeout: 60000, maxBuffer: 4e6, windowsHide: true },
+      { cwd, env, timeout: 60000, maxBuffer: 4e6, windowsHide: true },
     )
-  ).stdout.trim();
+  ).stdout;
+}
+async function git(cwd, args) {
+  return (await rawGit(cwd, args)).trim();
 }
 export async function listWorktrees(cwd) {
   const data = await git(cwd, ["worktree", "list", "--porcelain", "-z"]);
@@ -121,11 +125,9 @@ async function collectDiff(dir, maxDiff = 6000) {
     "HEAD",
   ]).catch(() => "");
   const untracked = (
-    await git(dir, ["ls-files", "--others", "--exclude-standard"]).catch(
-      () => "",
-    )
+    await rawGit(dir, ["ls-files", "--others", "--exclude-standard", "-z"])
   )
-    .split("\n")
+    .split("\0")
     .filter(Boolean);
   for (const file of untracked.slice(0, 4)) {
     if (diffOut.length >= maxDiff) break;
@@ -145,7 +147,7 @@ async function collectDiff(dir, maxDiff = 6000) {
   };
 }
 async function pruneWorktree(root, wtPath, branch) {
-  await git(root, ["worktree", "remove", "--force", wtPath]).catch(() => {});
+  await git(root, ["worktree", "remove", "--force", wtPath]);
   if (branch && branch.startsWith("workspace/"))
     await git(root, ["branch", "-D", branch]).catch(() => {});
 }
@@ -177,6 +179,7 @@ function gitInput(cwd, args, input) {
         ? resolvePromise(out)
         : reject(Error(err.trim() || `git ${args[0]} failed (${code})`)),
     );
+    child.stdin.on("error", reject);
     child.stdin.end(input);
   });
 }
@@ -189,7 +192,9 @@ async function resolveWorkspaceTree(cwd, target) {
   const want = target.trim();
   const hit = trees.find(
     (t) =>
-      t.path === want || t.branch === want || t.branch === `workspace/${want}`,
+      (isAbsolute(want) && relative(t.path, want) === "") ||
+      t.branch === want ||
+      t.branch === `workspace/${want}`,
   );
   if (!hit) throw Error("Workspace worktree not found: " + want);
   return { root, tree: hit };
@@ -216,56 +221,85 @@ export async function removeWorktree(cwd, target) {
 }
 export async function applyWorktree(cwd, target, { remove = true } = {}) {
   const { root, tree } = await resolveWorkspaceTree(cwd, target);
-  const patch = await git(tree.path, ["diff", "--binary", "HEAD"]).catch(
-    () => "",
-  );
+  // Capture committed and working changes in one Git patch, without touching the worker index.
+  const head = await git(tree.path, ["rev-parse", "HEAD"]);
+  const base = await git(root, ["merge-base", "HEAD", head]);
   const untracked = (
-    await git(tree.path, ["ls-files", "--others", "--exclude-standard"]).catch(
-      () => "",
-    )
+    await rawGit(tree.path, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "-z",
+    ])
   )
-    .split("\n")
+    .split("\0")
     .filter(Boolean);
-  if (!patch && !untracked.length) {
-    if (remove) await pruneWorktree(root, tree.path, tree.branch);
+  const dir = await mkdtemp(join(tmpdir(), "uad-index-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
+  try {
+    async function snapshot() {
+      await rawGit(tree.path, ["read-tree", head], env);
+      await rawGit(tree.path, ["add", "-A", "--", "."], env);
+      return (await rawGit(tree.path, ["write-tree"], env)).trim();
+    }
+    const hash = await snapshot();
+    const patch = await rawGit(tree.path, [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--binary",
+      base,
+      hash,
+    ]);
+    if (!patch)
+      return {
+        branch: tree.branch,
+        applied: false,
+        removed: false,
+        note: "No changes; worker retained",
+      };
+    const args = ["apply", "--whitespace=nowarn"];
+    await gitInput(root, [...args, "--check"], patch);
+    await gitInput(root, args, patch);
+    // Preserve the branch as recovery for worker commits. Never prune on a read or cleanup failure.
+    let removed = false,
+      note;
+    if (remove)
+      try {
+        if (
+          (await git(tree.path, ["rev-parse", "HEAD"])) !== head ||
+          (await snapshot()) !== hash ||
+          (await rawGit(tree.path, [
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "-z",
+          ]))
+        )
+          note = "Worker changed or contains ignored files; retained";
+        else {
+          await pruneWorktree(
+            root,
+            tree.path,
+            base === head ? tree.branch : null,
+          );
+          removed = true;
+        }
+      } catch (e) {
+        note = "Applied; cleanup incomplete: " + e.message;
+      }
     return {
       branch: tree.branch,
-      applied: false,
-      removed: !!remove,
-      note: "No changes in worktree",
+      applied: true,
+      removed,
+      tracked: !!patch,
+      untracked,
+      note,
     };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
-  for (const rel of untracked) {
-    const dst = resolve(root, rel);
-    if (relative(root, dst).startsWith(".."))
-      throw Error("Unsafe file path: " + rel);
-    const exists = await access(dst).then(
-      () => true,
-      () => false,
-    );
-    if (exists) throw Error(`Cannot apply: main checkout already has ${rel}`);
-  }
-  if (patch)
-    await gitInput(
-      root,
-      ["apply", "--check", "--whitespace=nowarn"],
-      patch + "\n",
-    );
-  if (patch)
-    await gitInput(root, ["apply", "--whitespace=nowarn"], patch + "\n");
-  for (const rel of untracked) {
-    const dst = resolve(root, rel);
-    await mkdir(dirname(dst), { recursive: true });
-    await copyFile(join(tree.path, rel), dst);
-  }
-  if (remove) await pruneWorktree(root, tree.path, tree.branch);
-  return {
-    branch: tree.branch,
-    applied: true,
-    removed: !!remove,
-    tracked: !!patch,
-    untracked,
-  };
 }
 export async function removeAllWorktrees(cwd) {
   const root = await gitRoot(cwd);

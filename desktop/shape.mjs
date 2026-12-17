@@ -25,10 +25,11 @@ export function target(args, cwd = "") {
     args.notebook_path ||
     args.target_file;
   if (typeof file === "string" && file) {
-    const abs = path.isAbsolute(file) || !cwd ? file : path.join(cwd, file);
-    const rel = cwd ? path.relative(cwd, abs) : abs;
+    const paths = cwd.startsWith("/") ? path.posix : path;
+    const abs = paths.isAbsolute(file) || !cwd ? file : paths.join(cwd, file);
+    const rel = cwd ? paths.relative(cwd, abs) : abs;
     return (
-      rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs
+      rel && !rel.startsWith("..") && !paths.isAbsolute(rel) ? rel : abs
     ).slice(0, 240);
   }
   for (const key of [

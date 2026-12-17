@@ -1,7 +1,7 @@
 {
   "name": "pi-desktop",
   "productName": "Pi Desktop",
-  "version": "0.2.31",
+  "version": "0.2.32",
   "license": "Apache-2.0",
   "repository": "github:olishoc/Universal-Agent-Desktop",
   "private": true,

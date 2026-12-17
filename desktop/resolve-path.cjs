@@ -63,4 +63,21 @@ async function findRelativeFile(
   return null;
 }
 
-module.exports = { findRelativeFile };
+// Pure check: never stat, resolve a link, or probe a Windows share first.
+function assertLocalPath(value) {
+  if (typeof value !== "string") return;
+  const p = value.trim().replaceAll("\\", "/");
+  if (/^file:/i.test(p)) {
+    const url = new URL(p);
+    if (url.hostname && !/^(wsl\.localhost|wsl\$)$/i.test(url.hostname))
+      throw Error("Network path blocked");
+    if (/^\/{2}/.test(decodeURIComponent(url.pathname).replaceAll("\\", "/")))
+      throw Error("Network path blocked");
+  } else if (
+    p.startsWith("//") &&
+    !/^\/\/(wsl\.localhost|wsl\$)\/[^/]+/i.test(p)
+  ) {
+    throw Error("Network path blocked");
+  }
+}
+module.exports = { findRelativeFile, assertLocalPath };

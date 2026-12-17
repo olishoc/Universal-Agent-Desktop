@@ -1,5 +1,6 @@
 import { promises as fs, existsSync, statSync } from "node:fs";
 import { guardTools } from "./tool-guard.mjs";
+import { backgroundTool, cancelBackground } from "./background.mjs";
 import { watchReady } from "./wake.mjs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -878,6 +879,8 @@ function tools(cwd, mode, agents, options, job) {
       return def.execute(id, args, signal, ...rest);
     },
   }));
+  if (mode === "code" && options.jobWake === true)
+    wrapped.push(backgroundTool(cwd, job, defs.at(-1), confirm));
   const status = (data) => event("review", data);
   const localPicked = pickLocalModel(available, options.model);
   const localRunner = localPicked
@@ -922,7 +925,7 @@ function tools(cwd, mode, agents, options, job) {
   }
   wrapped.push(...shortcutTools(cwd, mode));
   wrapped.push(...mediaTools(mode, options));
-  const wb = browserUseTool(cwd, mode, options);
+  const wb = browserUseTool(cwd, mode, options, confirm);
   if (wb) wrapped.push(wb);
   const va = verifyArtifactTool(cwd, mode);
   if (va) wrapped.push(va);
@@ -1102,14 +1105,16 @@ async function run(params) {
         : null;
     if (archive) customTools.push(archive.tool);
     let recall = [];
-    if (params.autoMemory !== false) {
+    if (params.autoMemory !== false && !params.jobCheck) {
       try {
+        const local = model.provider === "swift";
         recall = memories.recall(
           cwd,
           job.id,
           prompt || "",
-          params.lean ? 1100 : 1800,
-          params.lean ? 3 : 4,
+          local ? 500 : params.lean ? 1100 : 1800,
+          local ? 1 : params.lean ? 3 : 4,
+          local,
         );
       } catch (e) {
         event("status", "Memory unavailable: " + e.message);
@@ -1163,7 +1168,10 @@ async function run(params) {
       resourceLoader: resources(
         staticContext,
         mode,
-        instructions,
+        params.jobWake && mode === "code"
+          ? instructions +
+              "\nFor builds/tests expected to exceed two minutes, use run_background. End your turn after launch; UAD schedules one check. Never poll."
+          : instructions,
         params.lean,
         model.maxTokens,
       ),
@@ -1343,6 +1351,8 @@ async function run(params) {
     const last = result.rows.at(-1);
     if (
       params.autoMemory !== false &&
+      !params.jobCheck &&
+      !job.background &&
       !compact &&
       !job.cancelled &&
       !images.length &&
@@ -1363,6 +1373,7 @@ async function run(params) {
     );
     return {
       ...result,
+      background: job.background,
       usage: session.getContextUsage(),
       recalled: recall.map((x) => x.id),
     };
@@ -1901,6 +1912,7 @@ const actions = {
     }
   },
   watchReady,
+  cancelBackground,
   async hibernate({
     idleMinutes,
     unloadLocal = false,
@@ -2117,6 +2129,7 @@ const actions = {
     const job = jobs.get(runId);
     if (!job) return;
     job.cancelled = true;
+    job.stopBackground?.();
     job.abort?.();
     for (const id of job.pending) approvals.get(id)?.(false);
     const session = job.session;

@@ -317,7 +317,7 @@ function App() {
     [mode, setMode] = useState(prefs.mode),
     [level, setLevel] = useState(prefs.level);
   const [sidebar, setSidebar] = useState(true),
-    [tab, setTab] = useState(""),
+    [tab, setTab] = useState(() => read("inspectorTab", "")),
     [modal, setModal] = useState(null),
     [staged, setStaged] = useState(null),
     [powerAction, setPowerAction] = useState(""),
@@ -416,7 +416,11 @@ function App() {
   };
   const usageKey = "modelsUsed:" + backend;
   const modelStats = () => read(usageKey, { recent: [], counts: {} });
+  useEffect(() => {
+    persist("inspectorTab", tab);
+  }, [tab]);
   const jobs = useJobs({
+    scheduleWake: (config) => supergoals.start(config),
     models: info?.models,
     recordUse: (key) => persist(usageKey, noteUse(modelStats(), key)),
     setCurrent,
@@ -467,7 +471,8 @@ function App() {
       adaptive: goal.level === "auto",
       lean: prefs.lean !== false,
       optimize: prefs.optimize !== false,
-      ask: prefs.ask === true,
+      jobCheck: !!goal.jobLog,
+      ask: prefs.ask === true || goal.ask === true,
       orchestration: !!goal.orchestration && !chosen.cli,
       supervisor:
         !chosen.cli && goal.supervisor !== key ? goal.supervisor : undefined,
@@ -818,7 +823,6 @@ function App() {
     setProblem("");
     setHistory([]);
     setInfo(null);
-    setTab("");
     setModal(null);
     try {
       const data = await api("connect", { backend: engine });
@@ -1332,6 +1336,7 @@ function App() {
       cwd: dir,
       mode,
       model: chosen.key,
+      jobWake: prefs.jobWake !== false && !chosen.cli && mode === "code",
       level: effort,
       adaptive: level === "auto",
       lean: prefs.lean !== false,
@@ -1793,7 +1798,7 @@ function App() {
         return (
           <SupergoalDialog
             initial={modal.goal ?? text.trim()}
-            initialPersistent={modal === "explore" || modal?.kind === "explore"}
+            initialPersistent={modal.type === "explore"}
             effort={level}
             supervisor={supervisor?.key}
             occupied={supergoals.goals.some(

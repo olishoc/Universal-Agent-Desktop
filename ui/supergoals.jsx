@@ -280,6 +280,9 @@ export function useSupergoals({ backend, ready, runRound, notify }) {
       }, 50);
     },
     remove(id, stopRun) {
+      const goal = live.current.find((g) => g.key === id);
+      if (goal?.jobLog)
+        api("cancelBackground", { marker: goal.last?.marker }).catch(() => {});
       stopRun?.();
       save(live.current.filter((g) => g.key !== id));
     },

@@ -43,7 +43,9 @@ export async function fixture() {
     const tool = loop
       ? "read"
       : last.role === "user" &&
-        text.match(/^(write|read|consult|bash|ask_supervisor) test/)?.[1];
+        text.match(
+          /^(write|read|consult|bash|run_background|ask_supervisor) test/,
+        )?.[1];
     const args = {
       ask_supervisor: { question: "What should I verify?" },
       read: {
@@ -54,6 +56,7 @@ export async function fixture() {
       },
       write: { path: "hello.md", content: "Hello!" },
       consult: { agent: "both", task: "Describe project. No edits." },
+      run_background: { command: "echo job-ok", minutes: 1 },
       bash: { command: "echo should-not-run", timeout: 2 },
     };
     res.writeHead(200, {

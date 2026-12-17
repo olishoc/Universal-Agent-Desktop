@@ -2,7 +2,10 @@
 // Uses playwright-core + installed Chromium headless shell. Numbered #ref elements make
 // navigation reliable even for smaller/weaker models. Auto-closes on idle/hibernate/exit.
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
+import { BlockList, isIP } from "node:net";
+import { lookup } from "node:dns/promises";
+import { assertLocalPath } from "./resolve-path.cjs";
+import { mkdir, lstat, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,6 +19,23 @@ let browser = null,
 const IDLE_MS = 5 * 60000;
 
 export function locateChromium() {
+  const candidates = [process.env.CHROME];
+  if (process.platform === "win32") {
+    for (const dir of [
+      process.env.ProgramFiles,
+      process.env["ProgramFiles(x86)"],
+      process.env.LOCALAPPDATA,
+    ].filter(Boolean)) {
+      candidates.push(
+        join(dir, "Microsoft/Edge/Application/msedge.exe"),
+        join(dir, "Google/Chrome/Application/chrome.exe"),
+      );
+    }
+  }
+  const executablePath = candidates.find(
+    (p) => p && isAbsolute(p) && existsSync(p),
+  );
+  if (executablePath) return { executablePath, env: process.env };
   if (process.platform === "linux") {
     const base = join(homedir(), ".cache/ms-playwright");
     const lib = join(
@@ -52,12 +72,50 @@ export function locateChromium() {
   return { executablePath: undefined, env: process.env };
 }
 
-const PRIVATE_IP =
-  /^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|fc|fd|fe80:|::1$)/i;
+const blocked = new BlockList();
+for (const cidr of [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "224.0.0.0/3",
+  "::/96",
+  "fc00::/7",
+  "fe80::/10",
+  "ff00::/8",
+  "64:ff9b::/96",
+  "2002::/16",
+]) {
+  const [ip, bits] = cidr.split("/");
+  blocked.addSubnet(ip, Number(bits), isIP(ip) === 6 ? "ipv6" : "ipv4");
+}
+function privateIP(host) {
+  const ip = host.replace(/^\[|\]$/g, "");
+  return isIP(ip) && blocked.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
+}
+export async function checkRequest(raw, cwd, entry, resolveHost = lookup) {
+  const u = new URL(raw);
+  if (u.protocol === "data:" || u.protocol === "blob:") return;
+  await validateBrowseUrl(raw, cwd);
+  if (u.protocol === "file:" && entry.protocol !== "file:")
+    throw Error("Local navigation blocked");
+  if (u.protocol === "http:" && entry.origin !== u.origin)
+    throw Error("Local navigation blocked");
+  if (u.protocol === "https:" && !isIP(u.hostname.replace(/^\[|\]$/g, ""))) {
+    const ips = await resolveHost(u.hostname, { all: true });
+    if (!ips.length || ips.some(({ address }) => privateIP(address)))
+      throw Error("Private network hosts are blocked");
+  }
+}
 
 export async function validateBrowseUrl(raw, cwd) {
   const s = String(raw || "").trim();
   if (!s || s.length > 4096) throw Error("Invalid URL");
+  assertLocalPath(s);
   let u;
   try {
     u = new URL(s);
@@ -80,7 +138,7 @@ export async function validateBrowseUrl(raw, cwd) {
   if (u.username || u.password)
     throw Error("Credentials in URL are not allowed");
   if (u.protocol === "https:") {
-    if (PRIVATE_IP.test(u.hostname))
+    if (privateIP(u.hostname) || /(^|\.)localhost\.?$/i.test(u.hostname))
       throw Error("Private network hosts are blocked");
     return u.href;
   }
@@ -123,7 +181,13 @@ export async function closeBrowser() {
   if (b) await b.close().catch(() => {});
 }
 
-async function ensurePage() {
+let entry, project;
+async function ensurePage(cwd, href) {
+  if (project !== cwd || href) {
+    await closeBrowser();
+    project = cwd;
+    entry = new URL(href || "about:blank");
+  }
   resetIdle();
   if (page && !page.isClosed()) return page;
   const { chromium } = await import("playwright-core");
@@ -131,7 +195,8 @@ async function ensurePage() {
   browser = await chromium.launch({
     executablePath,
     headless: true,
-    args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+    chromiumSandbox: true,
+    args: ["--disable-gpu", "--disable-dev-shm-usage"],
     env,
   });
   context = await browser.newContext({
@@ -139,8 +204,31 @@ async function ensurePage() {
     userAgent:
       "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
     acceptDownloads: false,
+    serviceWorkers: "block",
   });
+  await context.routeWebSocket("**/*", (socket) => socket.close());
   page = await context.newPage();
+  const active = page,
+    root = entry;
+  context.on("page", (popup) => {
+    if (popup !== active) void popup.close().catch(() => {});
+  });
+  // CDP pauses each redirect hop, unlike Playwright route.continue().
+  const session = await context.newCDPSession(active);
+  session.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    try {
+      await checkRequest(request.url, cwd, root);
+      await session.send("Fetch.continueRequest", { requestId });
+    } catch {
+      await session
+        .send("Fetch.failRequest", {
+          requestId,
+          errorReason: "BlockedByClient",
+        })
+        .catch(() => {});
+    }
+  });
+  await session.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
   page.setDefaultTimeout(20000);
   return page;
 }
@@ -228,15 +316,25 @@ async function safeOutPath(cwd, outPath) {
   if (!outPath || typeof outPath !== "string")
     throw Error("Specify a project-relative output path");
   const base = await realpath(cwd);
+  assertLocalPath(outPath);
   const dst = resolve(base, outPath.trim());
   const rel = relative(base, dst);
   if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
     throw Error("Output path must stay inside the selected project folder");
+  let part = base;
+  for (const name of rel.split(sep)) {
+    part = join(part, name);
+    const info = await lstat(part).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+    if (info?.isSymbolicLink() || (info?.isFile() && info.nlink > 1))
+      throw Error("Linked output path blocked");
+  }
   await mkdir(dirname(dst), { recursive: true });
   return dst;
 }
 
-export function browserUseTool(cwd, mode, options) {
+export function browserUseTool(cwd, mode, options, confirm) {
   if (mode !== "code" || !options.web) return null;
   return {
     name: "web_browse",
@@ -288,7 +386,23 @@ export function browserUseTool(cwd, mode, options) {
       required: ["action"],
       additionalProperties: false,
     },
-    async execute(_id, args) {
+    async execute(_id, args, signal) {
+      if (
+        ["open", "click", "type", "pdf"].includes(args.action) ||
+        (args.action === "screenshot" && args.path)
+      ) {
+        await confirm?.(
+          "web_browse",
+          {
+            ...args,
+            ...(args.action === "pdf"
+              ? { path: args.path || "output.pdf" }
+              : {}),
+          },
+          signal,
+        );
+        signal?.throwIfAborted();
+      }
       if (args.action === "close") {
         await closeBrowser();
         return {
@@ -296,9 +410,12 @@ export function browserUseTool(cwd, mode, options) {
           details: {},
         };
       }
-      const p = await ensurePage();
+      const href =
+        args.action === "open" || (args.action === "pdf" && args.url)
+          ? await validateBrowseUrl(args.url, cwd)
+          : undefined;
+      const p = await ensurePage(cwd, href);
       if (args.action === "open") {
-        const href = await validateBrowseUrl(args.url, cwd);
         await p.goto(href, { waitUntil: "domcontentloaded", timeout: 25000 });
         await p
           .waitForLoadState("networkidle", { timeout: 4000 })
@@ -397,7 +514,6 @@ export function browserUseTool(cwd, mode, options) {
       }
       if (args.action === "pdf") {
         if (args.url) {
-          const href = await validateBrowseUrl(args.url, cwd);
           await p.goto(href, { waitUntil: "domcontentloaded", timeout: 25000 });
           await p
             .waitForLoadState("networkidle", { timeout: 4000 })

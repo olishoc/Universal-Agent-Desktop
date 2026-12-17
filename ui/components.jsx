@@ -731,6 +731,15 @@ const mdComponents = {
   },
   img: ({ src = "", alt }) => {
     const target = decoded(src);
+    const normalized = target
+      .replaceAll("\\", "/")
+      .trim()
+      .replace(/^file:/i, "");
+    if (
+      /^\/{2}[^/]/.test(normalized) &&
+      !/^\/\/(wsl\.localhost|wsl\$)\//i.test(normalized)
+    )
+      return <span>{alt || "Network image blocked"}</span>;
     if (looksLikePath(target) && PICTURE.test(target))
       return (
         <span className="localPicture">

@@ -39,12 +39,32 @@ function parseSigned({ payload, signature }, platform, key = releaseKey) {
   return m;
 }
 async function readStream(url) {
-  const response = await fetch(url, {
-    redirect: "error",
-    signal: AbortSignal.timeout(180000),
-  });
-  if (!response.ok) throw Error("Update server: " + response.status);
-  return Readable.fromWeb(response.body);
+  url = new URL(url);
+  const signal = AbortSignal.timeout(180000);
+  for (let n = 0; n <= 4; n++) {
+    const response = await fetch(url, { redirect: "manual", signal });
+    if (response.ok) return Readable.fromWeb(response.body);
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    if (!location || ![301, 302, 303, 307, 308].includes(response.status))
+      throw Error("Update server: " + response.status);
+    const next = new URL(location, url);
+    const asset =
+      url.origin === "https://github.com" &&
+      [
+        "https://release-assets.githubusercontent.com",
+        "https://objects.githubusercontent.com",
+      ].includes(next.origin);
+    if (
+      next.username ||
+      next.password ||
+      next.protocol !== "https:" ||
+      (!asset && next.origin !== url.origin)
+    )
+      throw Error("Untrusted update redirect");
+    url = next;
+  }
+  throw Error("Too many update redirects");
 }
 async function hashFile(file) {
   const h = createHash("sha256");
@@ -122,9 +142,11 @@ function updates(app, emit) {
       return notify(
         "Verified " +
           meta.version +
-          (settings.auto && process.platform === "win32"
-            ? " · installs on quit"
-            : ""),
+          (!installed()
+            ? " · manual installation only"
+            : settings.auto
+              ? " · installs on quit"
+              : ""),
         { ready: true },
       );
     } catch (e) {
@@ -159,14 +181,36 @@ function updates(app, emit) {
       if (settings.auto) check();
     }, 6 * 3600000).unref();
   }
-  function install() {
+  // Only check() may create pending, after verifying the release signature and bytes.
+  let armed;
+  function installed() {
+    return (
+      process.platform === "win32" &&
+      app.isPackaged &&
+      !!process.env.LOCALAPPDATA &&
+      require("node:path").relative(
+        join(process.env.LOCALAPPDATA, "Programs", "Pi Desktop", "runtime"),
+        require("node:path").dirname(process.execPath),
+      ) === ""
+    );
+  }
+  function stagedUpdate() {
+    return pending && installed() ? { version: pending.meta.version } : null;
+  }
+  function armUpdate(version) {
+    if (!pending || stagedUpdate()?.version !== version)
+      throw Error("Verified update changed. Check again.");
     if (
-      !pending ||
-      !settings.auto ||
-      process.platform !== "win32" ||
-      !app.isPackaged
+      createHash("sha256")
+        .update(fs.readFileSync(pending.file))
+        .digest("hex") !== pending.meta.sha256
     )
-      return;
+      throw Error("Staged installer was modified");
+    armed = pending;
+  }
+  function install() {
+    if (armed) pending = armed;
+    if (!pending || (!armed && !settings.auto) || !installed()) return;
     const { file, meta } = pending;
     if (
       createHash("sha256").update(fs.readFileSync(file)).digest("hex") !==
@@ -196,6 +240,15 @@ function updates(app, emit) {
       },
     ).unref();
   }
-  return { check, configure, start, install, status: () => state, staging };
+  return {
+    check,
+    configure,
+    start,
+    install,
+    stagedUpdate,
+    armUpdate,
+    status: () => state,
+    staging,
+  };
 }
 module.exports = { updates, newer, parseSigned, hashFile };

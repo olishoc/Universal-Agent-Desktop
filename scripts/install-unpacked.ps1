@@ -1,9 +1,9 @@
 # Installs release/win-unpacked over the current per-user installation, keeping the previous runtime as a backup.
 # Use when NSIS is not available to build the Setup.exe. Run: powershell -ExecutionPolicy Bypass -File scripts\install-unpacked.ps1
 # Check the build without writing anything (works while Pi Desktop is running): add -CheckOnly or -WhatIf.
-# Previous runtimes are never deleted. The app is never started automatically.
+# Backups are retained unless -PruneOldBackups is requested. The app is never started automatically.
 [CmdletBinding(SupportsShouldProcess = $true)]
-param([switch]$CheckOnly, [string]$Source)
+param([switch]$CheckOnly, [string]$Source, [switch]$PruneOldBackups)
 $ErrorActionPreference = 'Stop'
 $validateOnly = $CheckOnly -or $WhatIfPreference
 $source = if ($Source) { [IO.Path]::GetFullPath($Source) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\release\win-unpacked')) }
@@ -131,6 +131,13 @@ if (Test-Path $key) {
   catch { Write-Warning "Installed, but could not update the uninstall entry version: $($_.Exception.Message)" }
 }
 Write-Host "Installed $version to $runtime"
-if ($hadRuntime) { Write-Host "Previous version kept at $backup" }
+if ($hadRuntime) {
+  Write-Host "Previous version kept at $backup"
+  $old = @(Get-ChildItem -LiteralPath $target -Directory -Filter 'runtime-backup-*' | Where-Object { $_.Name -match '^runtime-backup-\d{8}-\d{6}(-\d+)?$' -and $_.FullName -ne $backup -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Sort-Object Name -Descending | Select-Object -Skip 1)
+  if ($old.Count) {
+    Write-Host "$($old.Count) older backups. The two latest are retained. Review: $target"
+    if ($PruneOldBackups) { foreach ($dir in $old) { if ($PSCmdlet.ShouldProcess($dir.FullName,'Remove older runtime backup')) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction Continue } } }
+  }
+}
 Write-Host 'Pi Desktop was not started. Launch it when ready.'
 exit 0

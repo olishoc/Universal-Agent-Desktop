@@ -1,3 +1,41 @@
+.runOverview {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  overflow-wrap: anywhere;
+}
+.runOverview small {
+  display: block;
+  opacity: 0.8;
+  max-height: 5em;
+  overflow: auto;
+}
+.runOverview button,
+.inspector .timeline > button {
+  font-size: 12px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.runOverview button:hover,
+.timeline > button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.runMetrics summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 10px 0;
+  opacity: 0.85;
+}
+.inspector .plan progress {
+  width: 100%;
+  height: 6px;
+  margin-bottom: 7px;
+}
 /* Raster plates are thumbnails and a fallback only. The horizon is a single live canvas.
    Everything drawn over a landscape lives in fulgurite-chrome.css, shared with every ground. */
 [data-scene="tide"],

@@ -128,6 +128,9 @@ async function webRead({ url, query }) {
     if (!view.isDestroyed()) view.destroy();
   }
 }
+function releaseControls({ stagedUpdate, armUpdate, install }) {
+  return { stagedUpdate, armUpdate, install };
+}
 function host(win, emit, request) {
   const account = google(electron, win),
     channel = updates(app, emit);
@@ -481,7 +484,7 @@ function host(win, emit, request) {
       closeView();
       account.cancel();
     },
-    install: channel.install,
+    ...releaseControls(channel),
   };
 }
 module.exports = { host, validURL };

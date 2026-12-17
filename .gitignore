@@ -1,3 +1,5 @@
+.uad-job-*.log
+.uad-ready-*
 node_modules/
 build/
 release/

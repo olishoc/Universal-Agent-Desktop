@@ -19,7 +19,7 @@ const { createInterface } = require("node:readline");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL, fileURLToPath } = require("node:url");
-const { findRelativeFile } = require("./resolve-path.cjs");
+const { findRelativeFile, assertLocalPath } = require("./resolve-path.cjs");
 const win32 = process.platform === "win32";
 const root = path.join(__dirname, "..");
 const page = pathToFileURL(path.join(root, "build", "index.html")).href;
@@ -166,31 +166,7 @@ let tray,
   updating = false;
 // A newer unpacked build staged as Documents\UAD-<version>\UAD (Windows only).
 function stagedUpdate() {
-  if (process.platform !== "win32") return null;
-  const docs = app.getPath("documents"),
-    cur = app.getVersion().split(".").map(Number);
-  const gt = (a, b) => {
-    for (let i = 0; i < 3; i++)
-      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
-    return false;
-  };
-  let best = null;
-  for (const name of (fs.existsSync(docs) ? fs.readdirSync(docs) : []).filter(
-    (n) => /^UAD-\d+\.\d+\.\d+$/.test(n),
-  )) {
-    const dir = path.join(docs, name, "UAD");
-    try {
-      const version = JSON.parse(
-        fs.readFileSync(
-          path.join(dir, "resources", "app", "package.json"),
-          "utf8",
-        ),
-      ).version;
-      const v = version.split(".").map(Number);
-      if (gt(v, best ? best.v : cur)) best = { version, path: dir, v };
-    } catch {}
-  }
-  return best && { version: best.version, path: best.path };
+  return host.stagedUpdate();
 }
 app.on("before-quit", () => {
   quitting = true;
@@ -202,6 +178,7 @@ function restoreWindow() {
 }
 const engineMethods = [
   "watchReady",
+  "cancelBackground",
   "list",
   "search",
   "load",
@@ -243,14 +220,7 @@ ipcMain.handle("pi:call", async (e, method, params = {}) => {
     case "updateNow": {
       const staged = stagedUpdate();
       if (!staged) throw Error("No newer build is staged");
-      const script = path.join(
-        __dirname,
-        "..",
-        "updater",
-        "update-when-closed.ps1",
-      );
-      if (!fs.existsSync(script))
-        throw Error("Updater script missing from this install");
+
       if (updating) throw Error("Update already starting");
       updating = true;
       try {
@@ -267,63 +237,7 @@ ipcMain.handle("pi:call", async (e, method, params = {}) => {
           updating = false;
           return null;
         }
-        // Copy the script out of the install folder: it gets replaced during the update.
-        const tmp = path.join(os.tmpdir(), "uad-updater");
-        fs.mkdirSync(tmp, { recursive: true });
-        for (const f of ["update-when-closed.ps1", "install-unpacked.ps1"])
-          fs.copyFileSync(
-            path.join(path.dirname(script), f),
-            path.join(tmp, f),
-          );
-        const ready = path.join(
-          tmp,
-          require("node:crypto").randomUUID() + ".ready",
-        );
-        // Start-Process gives the waiter its own lifetime outside Electron's console.
-        const child = spawn(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-Command",
-            `$ErrorActionPreference='Stop'; Start-Process powershell.exe -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $env:UAD_SCRIPT + '" -Source "' + $env:UAD_SOURCE + '" -TimeoutHours 1 -ReadyFile "' + $env:UAD_READY + '"')`,
-          ],
-          {
-            cwd: tmp,
-            stdio: "ignore",
-            windowsHide: true,
-            env: {
-              ...process.env,
-              UAD_SCRIPT: path.join(tmp, "update-when-closed.ps1"),
-              UAD_SOURCE: staged.path,
-              UAD_READY: ready,
-            },
-          },
-        );
-        await new Promise((resolve, reject) => {
-          const deadline = Date.now() + 15000;
-          const timer = setInterval(() => {
-            if (fs.existsSync(ready)) {
-              clearInterval(timer);
-              fs.unlink(ready, () => {});
-              resolve();
-            } else if (Date.now() > deadline) {
-              clearInterval(timer);
-              child.kill();
-              reject(Error("Updater did not start: " + tmp));
-            }
-          }, 150);
-          child.once("error", (e) => {
-            clearTimeout(timer);
-            reject(e);
-          });
-          child.once("exit", (code) => {
-            if (code !== 0) {
-              clearInterval(timer);
-              reject(Error(`Updater exited (${code}): ${tmp}`));
-            }
-          });
-        });
-        child.unref();
+        host.armUpdate(staged.version);
         closing = quitting = true;
         setTimeout(() => app.quit(), 300);
         return staged;
@@ -533,6 +447,8 @@ function localPath(target, cwd) {
   )
     throw Error("Invalid path");
   let p = target.trim().replace(/^<|>$/g, "");
+  assertLocalPath(p);
+  assertLocalPath(cwd);
   if (p.startsWith("~/") || p === "~") {
     if (win32 && engineKind === "wsl" && typeof cwd === "string") {
       const home = cwd.match(/^\/home\/[^/]+/);
@@ -546,6 +462,7 @@ function localPath(target, cwd) {
       throw Error("Relative path without a project folder");
     p = path.resolve(nativePath(cwd), p);
   }
+  assertLocalPath(p);
   return path.normalize(p);
 }
 const runnable =
@@ -665,7 +582,28 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.on("will-attach-webview", (e) => e.preventDefault());
-  win.webContents.on("render-process-gone", shutdown);
+  let lastCrash = 0;
+  win.webContents.on("render-process-gone", (_event, details) => {
+    shutdown();
+    if (closing || win.isDestroyed() || details.reason === "clean-exit") return;
+    const repeated = Date.now() - lastCrash < 60000;
+    lastCrash = Date.now();
+    if (repeated) {
+      dialog.showErrorBox(
+        "Window stopped twice",
+        "Automatic recovery paused. Restart UAD. Check any interrupted work before resuming.",
+      );
+      return;
+    }
+    win.webContents.once("did-finish-load", () => {
+      if (!win.isDestroyed())
+        dialog.showMessageBox(win, {
+          type: "warning",
+          message: "Window recovered. Check interrupted work before resuming.",
+        });
+    });
+    win.webContents.reload();
+  });
   win.on("blur", syncThrottling);
   win.once("ready-to-show", () => win.show());
   win.on("close", (e) => {

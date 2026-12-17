@@ -264,6 +264,22 @@ export function Inspector({
     return out;
   }, [rows]);
   const shown = steps.length ? steps : lastRun;
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const failures = shown.filter((s) => s.error);
+  const pending = taskContext.supergoals.goals.filter(
+    (g) =>
+      g.id === taskContext.id &&
+      ["ready", "running", "sleeping", "paused", "blocked", "limited"].includes(
+        g.state,
+      ),
+  );
+  const current = shown.find((s) => !s.done);
+  const next = plan.find((p) => !p.done);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setExpanded(false);
+    setErrorsOnly(false);
+  }, [taskContext.id, busy]);
   const parts = useMemo(() => diffFiles(git?.diff), [git]);
   return (
     <aside className="inspector" data-glass="60">
@@ -302,7 +318,46 @@ export function Inspector({
         )}
         {tab === "Overview" && (
           <>
-            <div className="sectionLabel">Lead model</div>
+            <section className="runOverview">
+              <strong aria-live="polite">
+                {busy
+                  ? current
+                    ? "Running · " + current.name
+                    : "Working"
+                  : pending.some((g) => g.state === "blocked")
+                    ? "Needs attention"
+                    : pending.some((g) => g.state === "sleeping")
+                      ? "Sleeping"
+                      : failures.length
+                        ? "Review last run"
+                        : "Ready"}
+              </strong>
+              {current?.hint && <small>{current.hint}</small>}
+              {pending.map((g) => (
+                <div key={g.key}>
+                  <small>
+                    {g.state} · {g.jobLog || g.goal.slice(0, 90)}{" "}
+                    {g.state === "sleeping" &&
+                      "· fallback " + new Date(g.wakeAt).toLocaleTimeString()}
+                  </small>
+                  {g.jobLog && g.state === "sleeping" && (
+                    <button
+                      onClick={() => taskContext.supergoals.remove(g.key)}
+                    >
+                      Cancel job & wake
+                    </button>
+                  )}
+                </div>
+              ))}
+              {next && <small>Next · {next.text}</small>}
+              <div>
+                <button onClick={() => show("Tasks")}>Tasks</button>{" "}
+                <button onClick={() => show("Changes")}>Changes</button>{" "}
+                <button onClick={() => show("Artifacts")}>
+                  Outputs · {files.length}
+                </button>
+              </div>
+            </section>
             <div className="agent">
               <i className={"orb " + vendorOf(model)} />
               <div className="grow">
@@ -313,13 +368,21 @@ export function Inspector({
                 </small>
               </div>
             </div>
-            <Usage usage={usage} totals={totals} model={model} />
+            <details className="runMetrics">
+              <summary>Context & usage</summary>
+              <Usage usage={usage} totals={totals} model={model} />
+            </details>
             {plan.length > 0 && (
               <section className="plan">
                 <div className="sectionLabel">
                   <ListChecks /> Plan · {plan.filter((p) => p.done).length}/
                   {plan.length}
                 </div>
+                <progress
+                  value={plan.filter((p) => p.done).length}
+                  max={plan.length}
+                  aria-label="Plan completion"
+                />
                 {plan.map((p, i) => (
                   <div key={i} className={"row" + (p.done ? " done" : "")}>
                     {p.done ? (
@@ -339,19 +402,37 @@ export function Inspector({
               {!shown.length && (
                 <small>Tool calls appear here while the agent works.</small>
               )}
-              {shown.slice(-40).map((s) => (
-                <div key={s.id} className="row">
-                  {s.done ? (
-                    <Check className={s.error ? "error" : "success"} />
-                  ) : (
-                    <LoaderCircle className="spin" />
-                  )}
-                  <strong>{s.name}</strong>
-                  <span className="ellipsis" title={s.hint}>
-                    {s.hint}
-                  </span>
-                </div>
-              ))}
+              {!!failures.length && (
+                <button
+                  aria-pressed={errorsOnly}
+                  onClick={() => setErrorsOnly(!errorsOnly)}
+                >
+                  {errorsOnly
+                    ? "Show all"
+                    : `Failed steps · ${failures.length}`}
+                </button>
+              )}
+              {shown.length > 6 && (
+                <button onClick={() => setExpanded(!expanded)}>
+                  {expanded ? "Less" : "More activity"}
+                </button>
+              )}
+              {(errorsOnly && failures.length ? failures : shown)
+                .slice(expanded ? -40 : -6)
+                .reverse()
+                .map((s) => (
+                  <div key={s.id} className="row">
+                    {s.done ? (
+                      <Check className={s.error ? "error" : "success"} />
+                    ) : (
+                      <LoaderCircle className="spin" />
+                    )}
+                    <strong>{s.name}</strong>
+                    <span className="ellipsis" title={s.hint}>
+                      {s.hint}
+                    </span>
+                  </div>
+                ))}
             </section>
             {files.length > 0 && (
               <button
@@ -1018,6 +1099,16 @@ export function Settings({
                 label="Notifications"
                 value={prefs.notify}
                 onChange={(notify) => change({ notify })}
+              />
+            </div>
+            <div className="stat">
+              <span>
+                Background jobs · one follow-up on this model (SDK Code)
+              </span>
+              <Toggle
+                label="Background commands"
+                value={prefs.jobWake !== false}
+                onChange={(jobWake) => change({ jobWake })}
               />
             </div>
             <div className="stat">
