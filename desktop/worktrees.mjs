@@ -50,6 +50,7 @@ export async function listWorktrees(cwd) {
     .slice(0, 20);
   return Promise.all(
     trees.map(async (t) => {
+      t.path = await realpath(t.path).catch(() => t.path);
       const files = await git(t.path, ["status", "--porcelain", "-uno"]).catch(
         () => null,
       );
@@ -189,7 +190,8 @@ async function resolveWorkspaceTree(cwd, target) {
   const root = await gitRoot(cwd);
   if (!root) throw Error("Not a Git repository");
   const trees = await listWorktrees(root);
-  const want = target.trim();
+  const raw = target.trim();
+  const want = isAbsolute(raw) ? await realpath(raw).catch(() => raw) : raw;
   const hit = trees.find(
     (t) =>
       (isAbsolute(want) && relative(t.path, want) === "") ||

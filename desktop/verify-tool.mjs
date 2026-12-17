@@ -153,7 +153,7 @@ export async function verifyHtmlArtifact(
       viewport: { width: 1280, height: 800 },
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(4000);
+    page.setDefaultTimeout(10000);
     page.on("console", (msg) => {
       if (msg.type() === "error" && consoleErrors.length < 10)
         consoleErrors.push(msg.text().slice(0, 220));

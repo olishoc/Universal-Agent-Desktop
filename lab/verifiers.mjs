@@ -1,6 +1,7 @@
 // Independent Quality Lab verifiers for the 6 held-out task families (docs/QUALITY-LAB.md).
 // Verifiers live strictly outside the tested model's workspace and never rely on self-reported metrics.
 import { execFile } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -115,7 +116,7 @@ export async function verifyCodeRepair(cwd, spec, setupMeta, replies = []) {
   // Run independent unseen hidden checks in a child process so module cache never leaks across trials
   const hiddenScript = `
     import assert from 'node:assert/strict';
-    import * as m from ${JSON.stringify(join(cwd, "metrics.mjs"))};
+    import * as m from ${JSON.stringify(pathToFileURL(join(cwd, "metrics.mjs")).href)};
     const cases = ${JSON.stringify(spec.hiddenCases)};
     const out = { core: false, edges: false, iqr: false, immutable: false, errors: [] };
     try {

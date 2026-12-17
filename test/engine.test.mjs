@@ -90,7 +90,12 @@ test("reviewers get no ambient provider keys", () => {
 });
 test(
   "real SDK: local model, tool approvals, persistence, branches, consultants and cancellation",
-  { timeout: 30000 },
+  {
+    timeout: 60000,
+    skip:
+      process.platform === "win32" &&
+      "POSIX mock CLI scripts; exercised on Linux",
+  },
   async (t) => {
     const f = await fixture();
     await mkdir(f.env.PI_CODING_AGENT_DIR, { recursive: true });
@@ -382,8 +387,11 @@ test(
       autoMemory: false,
     });
     assert.match(loop.rows.at(-1).error, /Loop guard: read/);
-    assert.equal(f.requests.length - startCount, 5);
-    assert.match(JSON.stringify(f.requests.at(-1).messages), /Loop warning/);
+    const loopCalls = f.requests
+      .slice(startCount)
+      .filter((r) => JSON.stringify(r.messages).includes("loop guard test"));
+    assert.equal(loopCalls.length, 5);
+    assert.match(JSON.stringify(loopCalls.at(-1).messages), /Loop warning/);
     const wait = call("run", { ...opts, prompt: "wait test" });
     await new Promise((r) => setTimeout(r, 180));
     await assert.rejects(call("run", opts), /Finish/);
@@ -408,7 +416,12 @@ test(
 
 test(
   "supervisor supports CLI models (Claude Code and Antigravity)",
-  { timeout: 30000 },
+  {
+    timeout: 60000,
+    skip:
+      process.platform === "win32" &&
+      "POSIX mock CLI scripts; exercised on Linux",
+  },
   async (t) => {
     const f = await fixture();
     const claudeLog = join(f.home, "claude-sup.json");

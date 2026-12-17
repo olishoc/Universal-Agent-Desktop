@@ -39,7 +39,7 @@ test("runLocalWorker executes real Pi SDK createAgentSession against a loopback 
 
   const pi =
     await import("../node_modules/@earendil-works/pi-coding-agent/dist/bundle/index.js");
-  const runtime = await pi.ModelRuntime.create();
+  const modelsPath = join(dir, "models.json");
   const model = {
     id: "mock-local",
     name: "Mock Local",
@@ -52,7 +52,24 @@ test("runLocalWorker executes real Pi SDK createAgentSession against a loopback 
     contextWindow: 32768,
     maxTokens: 2048,
   };
-  await runtime.setRuntimeApiKey("swift", "test-key");
+  await writeFile(
+    modelsPath,
+    JSON.stringify({
+      providers: {
+        swift: {
+          api: model.api,
+          baseUrl: model.baseUrl,
+          apiKey: "test-key",
+          models: [{ id: model.id }],
+        },
+      },
+    }),
+  );
+  const runtime = await pi.ModelRuntime.create({
+    modelsPath,
+    authPath: join(dir, "auth.json"),
+    modelsStorePath: join(dir, "catalog"),
+  });
   const out = await runLocalWorker({
     pi,
     runtime,

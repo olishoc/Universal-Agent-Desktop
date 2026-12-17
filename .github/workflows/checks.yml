@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-22.04, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,8 +24,14 @@ jobs:
       - run: git config --global user.name UAD-CI
       - if: runner.os == 'Linux'
         run: npx --no-install playwright-core install --with-deps chromium --only-shell
+      - if: runner.os == 'Windows'
+        run: |
+          npx --no-install playwright-core install chromium --only-shell
+          $shell = Get-ChildItem "$env:LOCALAPPDATA/ms-playwright" -Filter chrome-headless-shell.exe -Recurse | Select-Object -First 1
+          if (!$shell) { throw 'Chromium shell missing' }
+          "CHROME=$($shell.FullName)" >> $env:GITHUB_ENV
       - run: npm run build
-      - run: npm test
+      - run: node --test --test-concurrency=2 test/*.test.mjs
   style:
     runs-on: ubuntu-latest
     steps:
