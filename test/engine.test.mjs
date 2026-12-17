@@ -379,6 +379,8 @@ test(
     await assert.rejects(readFile(join(init.base, "partial.txt")), {
       code: "ENOENT",
     });
+    // Keep the guard fixture independent of the preceding large-output archive test.
+    await writeFile(join(init.base, "hello.md"), "stable read");
     const startCount = f.requests.length;
     const loop = await call("run", {
       ...opts,

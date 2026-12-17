@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { createScorer, locateChromium, sha256File } from "./scoring.mjs";
 
@@ -29,7 +29,7 @@ async function serveStatic(rootDir) {
       const reqPath = new URL(req.url || "/", "http://127.0.0.1").pathname;
       const rel = reqPath === "/" ? "index.html" : reqPath.replace(/^\/+/, "");
       const target = resolve(root, rel);
-      if (!target.startsWith(root + "/") && target !== root) {
+      if (!target.startsWith(root + sep) && target !== root) {
         res.writeHead(403).end("Forbidden");
         return;
       }
