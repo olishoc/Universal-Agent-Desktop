@@ -4,6 +4,12 @@ Use **Claude Code, Google Antigravity, ChatGPT and local models** in one desktop
 
 [Releases](https://github.com/olishoc/Universal-Agent-Desktop/releases) · [Issues](https://github.com/olishoc/Universal-Agent-Desktop/issues) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
+![UAD in Orbit, with a draft prompt for an interactive solar system atlas](docs/gallery/orbit.webp)
+
+|                                  Erg · desert dunes                                   |                                  Tide · softer reflections (preview)                                   |
+| :-----------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------: |
+| [![UAD workspace against sunlit dunes](docs/gallery/erg.webp)](docs/gallery/erg.webp) | [![UAD workspace at sunset with the redesigned ocean](docs/gallery/tide.webp)](docs/gallery/tide.webp) |
+
 **Before opening a project:** Code mode defaults to full access as your OS user. Click **Full access** to turn on approvals. Only open trusted projects. CLI providers use your own accounts and quotas.
 
 ## Install
