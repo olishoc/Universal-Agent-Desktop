@@ -2,6 +2,60 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { effortFor, presetFor, currentTier, nextTier } from "../ui/effort.mjs";
 
+test("Muse Auto budgets small tasks, keeps warm prefixes, and respects manual controls", () => {
+  const m = {
+    provider: "swift",
+    id: "muse-glimmer",
+    reasoning: true,
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  };
+  assert.equal(effortFor(m, "auto", "hello"), "low");
+  assert.equal(effortFor(m, "auto", "Make a little game"), "medium");
+  assert.equal(effortFor(m, "auto", "Fais un petit jeu"), "medium");
+  const prior = {
+    role: "assistant",
+    model: m.id,
+    provider: m.provider,
+    inference: { level: "medium" },
+  };
+  assert.equal(effortFor(m, "auto", "ok", [prior]), "medium");
+  assert.equal(
+    effortFor(m, "auto", "ok", [{ ...prior, model: "qwen4-gufo" }]),
+    "low",
+  );
+  assert.equal(
+    effortFor(m, "auto", "Debug an intermittent deadlock", [], 1),
+    "high",
+  );
+  assert.equal(
+    effortFor(m, "low", "Debug an intermittent deadlock", [], 1),
+    "low",
+  );
+  assert.equal(effortFor(m, "xhigh", "hello"), "xhigh");
+});
+
+test("Swift effort changes never switch resident models or solo/team capacity", () => {
+  const models = [
+    "muse-glimmer",
+    "muse-glimmer-team",
+    "qwen4-gufo",
+    "qwen4-team",
+  ].map((id) => ({
+    provider: "swift",
+    id,
+    key: `swift/${id}`,
+    reasoning: true,
+    levels: ["low", "high"],
+  }));
+  for (const { key } of models)
+    for (const [tier, level] of [
+      ["fast", "low"],
+      ["balanced", "auto"],
+      ["deep", "high"],
+    ])
+      assert.deepEqual(presetFor(models, key, tier), { model: key, level });
+});
+
 test("adaptive effort is bounded by model support, manual choices and last turn", () => {
   const model = { reasoning: true, levels: ["off", "low", "medium", "high"] };
   const task = (s, rows = []) => effortFor(model, "auto", s, rows);

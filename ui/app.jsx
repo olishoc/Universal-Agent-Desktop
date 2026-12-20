@@ -1780,7 +1780,10 @@ function App() {
                 ? model.cli
                   ? "Auto · choose once per turn"
                   : "Auto · adapt to task and recent failures"
-                : model.id === "qwen4-gufo" && v === "minimal"
+                : (model.id === "qwen4-gufo" ||
+                      (model.provider === "swift" &&
+                        /^muse-glimmer(-team)?$/.test(model.id))) &&
+                    v === "minimal"
                   ? "Minimal · Low thinking, greedy decoding"
                   : v[0].toUpperCase() + v.slice(1),
             icon: Brain,
@@ -2808,13 +2811,7 @@ function App() {
                     </span>
                     <ChevronDown />
                   </button>
-                  {info.wsl &&
-                    [
-                      "swift/qwen4-team",
-                      "swift/swift-local",
-                      "swift/qwen4-local",
-                      "swift/qwen4-gufo",
-                    ].includes(model?.key) &&
+                  {info.powerModels?.includes(model?.key) &&
                     ["load", "unload"].map((action) => (
                       <button
                         key={action}

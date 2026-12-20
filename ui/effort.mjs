@@ -18,7 +18,10 @@ export function effortFor(
       "low",
     );
   const trimmed = String(task || "").trim();
+  const isMuse =
+    model.provider === "swift" && /^muse-glimmer(-team)?$/.test(model.id || "");
   if (
+    !isMuse &&
     /^(hi|hello|bonjour|salut|thanks|merci|ok|okay|yes|no|test)[.!?\s]*$/i.test(
       trimmed,
     )
@@ -39,6 +42,36 @@ export function effortFor(
   if (trimmed.length > 320 || /```/.test(trimmed)) score += 1;
   if ((trimmed.match(/(?:^|\n)\s*(?:\d+[.)]|[-*•])\s+/g) || []).length >= 3)
     score += 1;
+  // Muse Glimmer 1.5 puts "Reasoning strength: 8|32|256|512." in the system prefix:
+  // anchor multi-turn sessions conservatively (low=8 for quick chats, medium=32 for coding/games,
+  // high=256 only for genuinely hard problems or repeated failures) and avoid downgrading mid-session.
+  if (isMuse) {
+    // Keep short game requests out of the trivial-answer path, including in French.
+    if (/\b(make|create|write|code|crée|fais)\b.*\b(game|jeu)\b/i.test(trimmed))
+      score = Math.max(score, 1);
+    // Desktop persists reasoning on the assistant's inference trace, not the row itself.
+    const prev = rows.findLast((r) => r.role === "assistant");
+    const same =
+      (!prev?.model || prev.model === model.id) &&
+      (!prev?.provider || prev.provider === model.provider);
+    const prevLevel = same
+      ? (prev?.inference?.level ?? prev?.level)
+      : undefined;
+    let target =
+      score >= 3
+        ? pick("high", "medium", "low")
+        : score >= 1
+          ? pick("medium", "low", "high")
+          : pick("low", "medium");
+    if (
+      levels.includes(prevLevel) &&
+      ["low", "medium", "high"].includes(prevLevel)
+    ) {
+      const rank = { low: 1, medium: 2, high: 3 };
+      if ((rank[target] || 0) < rank[prevLevel]) target = prevLevel;
+    }
+    return target;
+  }
   if (score >= 2) return pick("high", "medium", "low");
   if (score >= 1) return pick("medium", "low", "high");
   return pick("low", "minimal", "medium");
@@ -96,6 +129,19 @@ export function presetFor(models = [], currentKey = "", tier = "balanced") {
     return {
       model: target.key,
       level: target.variants ? target.id.split("-").at(-1) : "off",
+    };
+  }
+  if (cur.provider === "swift") {
+    // A reasoning preset must not swap a resident Qwen/Muse or change session capacity.
+    const target = cur;
+    return {
+      model: target.key,
+      level:
+        tier === "fast"
+          ? levelFor(target, ["low", "minimal"])
+          : tier === "deep"
+            ? levelFor(target, ["high", "medium"])
+            : "auto",
     };
   }
   const target =

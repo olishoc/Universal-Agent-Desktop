@@ -56,6 +56,10 @@ The app invokes the vendors' headless CLIs, not an unofficial API bridge. It doe
 
 Start LM Studio (1234), Ollama (11434), llama.cpp (8080) or another compatible local server. Enable its OpenAI-compatible `/v1/models` and streaming `/v1/chat/completions` endpoints. Choose **Settings → Models**, set the port and context size, and select **Discover**. The optional WSL gateway checkbox targets the Windows host instead of WSL localhost; it does not change server bindings or firewall rules. Use only trusted local services. Discovery is explicit for each launch; it does not start, download or verify models. For authenticated endpoints or vision metadata configure Pi's `models.json`. Local discovery assumes text input. Choose Chat if a model cannot call tools. Disable external reviewers for local-only work.
 
+### Muse Glimmer 1.5 on the ROG Flow Z13
+
+[Connect Muse Glimmer to UAD](docs/muse-glimmer.md) using the [Windows Radeon 8060S Gufo patches](https://github.com/olishoc/Muse-Glimmer-1.5-8060s-Optimisation). The optional `swift` profiles support Solo and Team, task-aware Auto reasoning and manual effort levels. The desktop does not bundle Gufo, a model server or weights.
+
 ## Daily use
 
 - **Ctrl+K** searches actions, titles, paths and recent conversation text (3+ characters, bounded in-memory index). **Ctrl+F** filters messages in the open thread. The last 80 entries render initially; load earlier entries on demand. Pin, rename, archive/restore, refresh or filter the sidebar by folder. Archive only hides the entry in this app, not Pi's JSONL.

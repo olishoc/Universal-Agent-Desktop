@@ -354,6 +354,58 @@ test("controller keeps high for planning and diagnosis, steps down for execution
   assert.deepEqual(lean(res("edit"), undefined, "e"), ["low", "after edit"]);
 });
 
+test("Muse Auto escalates through Medium and High; manual Low stays Low", async () => {
+  const model = {
+    provider: "swift",
+    id: "muse-glimmer",
+    contextWindow: 262144,
+    maxTokens: 16384,
+    samplingParamsByThinkingLevel: Object.fromEntries(
+      ["low", "medium", "high"].map((x) => [x, { reasoning_effort: x }]),
+    ),
+  };
+  assert.equal(isPrefixSensitiveThinking(model), true);
+  for (const auto of [true, false]) {
+    let emit;
+    const session = {
+      model,
+      thinkingLevel: "low",
+      supportsThinking: () => true,
+      getAvailableThinkingLevels: () => ["low", "medium", "high"],
+      subscribe: (fn) => {
+        emit = (m) => fn({ type: "message_end", message: m });
+      },
+      agent: {
+        prepareRequest: async () => ({
+          model,
+          thinkingLevel: "low",
+          context: { messages: [] },
+        }),
+      },
+    };
+    installAdaptive(session, null, auto, () => {}, 0.9, true);
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      seen.push((await session.agent.prepareRequest({})).thinkingLevel);
+      emit({
+        role: "assistant",
+        timestamp: i + 1,
+        usage: { input: 50, cacheRead: 900 },
+      });
+      emit({
+        role: "toolResult",
+        toolName: "read",
+        isError: true,
+        content: [{ type: "text", text: "missing" }],
+      });
+    }
+    assert.deepEqual(
+      seen,
+      auto ? ["low", "low", "medium", "medium", "high"] : Array(5).fill("low"),
+    );
+  }
+});
+
 test("Gufo Auto keeps a stable prefix until two failed steps, then holds High", async () => {
   const gufoModel = {
     id: "qwen4-gufo",
@@ -571,4 +623,118 @@ test("Auto preserves sampled low while explicit greedy Minimal remains available
   assert.equal(preferredLeanPrefixLevel(llamaLocal, "low"), "low");
   assert.equal(preferredLeanPrefixLevel(minIsOff, "medium"), "low");
   assert.equal(preferredLeanPrefixLevel({ id: "cloud" }, "medium"), "medium");
+});
+
+test("Muse Glimmer Auto climbs cache-stably low->medium->high on loops/failures and drops on truncated edit", async () => {
+  const museModel = {
+    id: "muse-glimmer",
+    provider: "swift",
+    contextWindow: 262144,
+    maxTokens: 16384,
+    samplingParamsByThinkingLevel: {
+      off: { reasoning_effort: "off", temperature: 0 },
+      low: { reasoning_effort: "low" },
+      medium: { reasoning_effort: "medium" },
+      high: { reasoning_effort: "high" },
+    },
+  };
+  assert.equal(isPrefixSensitiveThinking(museModel), true);
+  let emit;
+  const session = {
+    agent: {
+      prepareRequest: async (r) => ({
+        ...r,
+        model: museModel,
+        thinkingLevel: "low",
+        context: { messages: [] },
+      }),
+    },
+    model: museModel,
+    subscribe: (f) => {
+      emit = (message) => f({ type: "message_end", message });
+    },
+    thinkingLevel: "low",
+    supportsThinking: () => true,
+    getAvailableThinkingLevels: () => [
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ],
+  };
+  installAdaptive(session, null, true, () => {}, 0.9, true);
+  const seen = [];
+  const step = async (toolMsg, stop = "stop", calls = []) => {
+    if (toolMsg) emit(toolMsg);
+    const p = await session.agent.prepareRequest({});
+    seen.push(p.thinkingLevel);
+    emit({
+      role: "assistant",
+      timestamp: seen.length,
+      stopReason: stop,
+      content: calls,
+      usage: { input: 100, cacheRead: 4000 },
+    });
+  };
+  await step(null); // low (initial)
+  await step({
+    role: "toolResult",
+    toolName: "bash",
+    isError: true,
+    content: [{ type: "text", text: "err1" }],
+  }); // low (1 fail)
+  await step({
+    role: "toolResult",
+    toolName: "bash",
+    isError: true,
+    content: [{ type: "text", text: "err2" }],
+  }); // medium (2 fails)
+  await step({
+    role: "toolResult",
+    toolName: "read",
+    isError: false,
+    content: [{ type: "text", text: "ok" }],
+  }); // medium (cache-stable)
+  await step({
+    role: "toolResult",
+    toolName: "bash",
+    isError: true,
+    content: [{ type: "text", text: "err3" }],
+  }); // medium (1 fail)
+  await step({
+    role: "toolResult",
+    toolName: "bash",
+    isError: true,
+    content: [{ type: "text", text: "err4" }],
+  }); // high (2 fails)
+  await step(
+    {
+      role: "toolResult",
+      toolName: "write",
+      isError: true,
+      content: [{ type: "text", text: "cut" }],
+    },
+    "length",
+  ); // high (prev stop was 'stop')
+  await step(
+    {
+      role: "toolResult",
+      toolName: "write",
+      isError: true,
+      content: [{ type: "text", text: "cut2" }],
+    },
+    "stop",
+  ); // low (prev stop was 'length' on edit!)
+  assert.deepEqual(seen, [
+    "low",
+    "low",
+    "medium",
+    "medium",
+    "medium",
+    "high",
+    "high",
+    "low",
+  ]);
 });

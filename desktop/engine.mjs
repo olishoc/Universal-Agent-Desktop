@@ -66,11 +66,19 @@ const hashShort = (s) =>
     .digest("hex")
     .slice(0, 16);
 const SWIFT_LOCAL = [
+  "swift/muse-glimmer",
+  "swift/muse-glimmer-team",
   "swift/qwen4-team",
   "swift/swift-local",
   "swift/qwen4-local",
   "swift/qwen4-gufo",
 ];
+function hasLocalPower() {
+  return (
+    process.argv.includes("--wsl") &&
+    existsSync(path.join(home, "swift-local", "power.py"))
+  );
+}
 let lastLocalModel = null,
   localIdleMs = 8 * 60000,
   localIdleTimer = null;
@@ -81,7 +89,7 @@ function cancelLocalIdle() {
   }
 }
 function touchLocalModel(key) {
-  if (!SWIFT_LOCAL.includes(key) || !process.argv.includes("--wsl")) return;
+  if (!SWIFT_LOCAL.includes(key) || !hasLocalPower()) return;
   lastLocalModel = key;
   cancelLocalIdle();
   if (localIdleMs > 0) {
@@ -1312,7 +1320,7 @@ async function run(params) {
         );
         try {
           const recoverLow =
-            /^swift\/qwen4-(gufo|team)$/.test(key) &&
+            /^swift\/(qwen4-(gufo|team)|muse-glimmer(-team)?)$/.test(key) &&
             ["high", "xhigh", "medium"].includes(previous);
           if (previous !== "off")
             session.setThinkingLevel(recoverLow ? "low" : "off");
@@ -1871,6 +1879,7 @@ const actions = {
       base,
       platform: process.platform,
       wsl: process.env.WSL_DISTRO_NAME,
+      powerModels: hasLocalPower() ? SWIFT_LOCAL : [],
       version: pi.VERSION,
       preferred,
       models: await models(),
@@ -1890,7 +1899,7 @@ const actions = {
     if (
       !SWIFT_LOCAL.includes(key) ||
       !["load", "unload"].includes(action) ||
-      !process.argv.includes("--wsl")
+      !hasLocalPower()
     )
       throw Error("Unsupported local model");
     if (jobs.size)
@@ -1931,12 +1940,7 @@ const actions = {
     const closedCli = closeCli ? closeWarmCli() : 0;
     if (closeCli) await closeBrowser().catch(() => {});
     if (closedCli) event("warmCli", warmPoolStats().length);
-    if (
-      unloadLocal &&
-      lastLocalModel &&
-      !jobs.size &&
-      process.argv.includes("--wsl")
-    ) {
+    if (unloadLocal && lastLocalModel && !jobs.size && hasLocalPower()) {
       const target = lastLocalModel;
       cancelLocalIdle();
       try {

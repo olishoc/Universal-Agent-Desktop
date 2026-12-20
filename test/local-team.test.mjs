@@ -123,6 +123,15 @@ test("pickLocalModel keeps local lead model and prefers parallel swift/qwen4-tea
   assert.equal(isLocalModel(avail.get("swift/qwen4-team")), true);
   assert.equal(isLocalModel(avail.get("lmstudio/qwen3-0.6b")), true);
 
+  for (const id of ["muse-glimmer", "muse-glimmer-team"]) {
+    const key = `swift/${id}`;
+    avail.set(key, {
+      provider: "swift",
+      id,
+      baseUrl: "http://127.0.0.1:18418/v1",
+    });
+    assert.equal(pickLocalModel(avail, key)?.key, key);
+  }
   // Cloud lead -> picks parallel swift/qwen4-team
   assert.equal(
     pickLocalModel(avail, "openai/gpt-6.3-astra")?.key,
@@ -132,6 +141,11 @@ test("pickLocalModel keeps local lead model and prefers parallel swift/qwen4-tea
   assert.equal(
     pickLocalModel(avail, "swift/qwen4-gufo")?.key,
     "swift/qwen4-gufo",
+  );
+  avail.delete("swift/qwen4-team");
+  assert.equal(
+    pickLocalModel(avail, "openai/gpt-6.3-astra")?.key,
+    "swift/muse-glimmer-team",
   );
 });
 

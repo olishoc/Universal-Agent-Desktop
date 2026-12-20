@@ -789,8 +789,10 @@ export function installAdaptive(
     started,
     current,
     lastCallSig = "",
+    prevCallSig = "",
     latchedLevel = null,
-    failedSteps = 0;
+    failedSteps = 0,
+    lastStop = "";
   const trace = [];
   agent.prepareRequest = async (request, signal) => {
     const p = await prepare(request, signal);
@@ -803,38 +805,77 @@ export function installAdaptive(
     let level, reason;
     if (!dynamic) [level, reason] = [p.thinkingLevel, "fixed"];
     else if (prefixSensitive) {
-      // Spend one prefix rebuild on sustained failures, never oscillate on routine steps.
+      // Spend at most one prefix rebuild per escalation step, never oscillate on routine turns.
       const gufo =
         session.model.provider === "swift" &&
         /^qwen4-(gufo|team)$/.test(session.model.id);
+      const muse =
+        session.model.provider === "swift" &&
+        /^muse-glimmer(-team)?$/.test(session.model.id);
       if (recent.length)
         failedSteps = recent.some((m) => m.isError) ? failedSteps + 1 : 0;
-      if (
-        gufo &&
-        !latchedLevel &&
-        baseline === "low" &&
-        levels.includes("high") &&
-        failedSteps >= 2
-      )
-        latchedLevel = "high";
-      if (
-        !gufo &&
-        lowOutputCap &&
-        !latchedLevel &&
-        recent.some((m) => m.isError && EDIT_TOOLS.has(m.toolName))
-      )
-        latchedLevel =
-          ["off", "minimal", "low"].find((x) => levels.includes(x)) ?? baseline;
-      level = latchedLevel || baseline;
-      reason = latchedLevel
-        ? gufo
-          ? "repeated tool failures"
-          : "output budget"
-        : "cache-stable";
+      const looped = !!(lastCallSig && lastCallSig === prevCallSig);
+      if (muse) {
+        // Muse Glimmer puts "Reasoning strength: 8|32|256|512." at the end of the system prompt:
+        // climb one rung (low->medium->high) on repeated failures or tool loops, and drop to low
+        // on truncated edit/write calls so output tokens go to code instead of <think> loops.
+        const cur = latchedLevel || baseline;
+        if (
+          lastStop === "length" &&
+          recent.some((m) => m.isError && EDIT_TOOLS.has(m.toolName)) &&
+          cur !== "low" &&
+          levels.includes("low")
+        ) {
+          latchedLevel = "low";
+          failedSteps = 0;
+          reason = "output budget";
+        } else if (looped || failedSteps >= 2) {
+          if (cur === "low" && levels.includes("medium")) {
+            latchedLevel = "medium";
+            failedSteps = 0;
+            reason = looped ? "break loop" : "escalate medium";
+          } else if (
+            (cur === "low" || cur === "medium") &&
+            levels.includes("high")
+          ) {
+            latchedLevel = "high";
+            failedSteps = 0;
+            reason = looped ? "break loop" : "repeated tool failures";
+          }
+        }
+        level = latchedLevel || baseline;
+        if (!reason) reason = "cache-stable";
+      } else {
+        if (
+          gufo &&
+          !latchedLevel &&
+          baseline === "low" &&
+          levels.includes("high") &&
+          failedSteps >= 2
+        )
+          latchedLevel = "high";
+        if (
+          !gufo &&
+          lowOutputCap &&
+          !latchedLevel &&
+          recent.some((m) => m.isError && EDIT_TOOLS.has(m.toolName))
+        )
+          latchedLevel =
+            ["off", "minimal", "low"].find((x) => levels.includes(x)) ??
+            baseline;
+        level = latchedLevel || baseline;
+        reason = latchedLevel
+          ? gufo
+            ? "repeated tool failures"
+            : "output budget"
+          : "cache-stable";
+      }
     } else [level, reason] = route(recent, hint, lastCallSig);
+    prevCallSig = lastCallSig;
     recent = [];
     hint = undefined;
     lastCallSig = "";
+    lastStop = "";
     const projection = archive?.project(
       p.context.messages,
       p.model.contextWindow,
@@ -862,6 +903,7 @@ export function installAdaptive(
     const m = e.message;
     if (m.role === "toolResult") recent.push(m);
     if (m.role !== "assistant") return;
+    lastStop = m.stopReason || "";
     if (Array.isArray(m.content)) {
       const calls = m.content
         .filter((b) => b.type === "toolCall")
