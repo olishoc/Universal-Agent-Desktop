@@ -1,6 +1,7 @@
 // Subscription CLIs (Claude Code, Antigravity) as first-class chat models.
 // Each turn is persisted into the Pi session file, so any model can continue the same thread.
 import { spawn, execFile } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { locate, reviewerEnvironment } from "./review.mjs";
 
@@ -14,12 +15,24 @@ export const isCli = (key) =>
   typeof key === "string" && Object.hasOwn(vendors, key.split("/")[0]);
 const efforts = ["low", "medium", "high", "xhigh", "max"];
 const claudeModels = [
+  ["claude-opus-5-6", "Claude Opus 5.6", 1000000],
   ["opus", "Claude Opus"],
   ["sonnet", "Claude Sonnet"],
   ["haiku", "Claude Haiku"],
 ];
 let agyCache,
   agyAt = 0;
+// Start from the last known list; the caller refreshes it once the window is up.
+export function seedAgyModels(list) {
+  if (!agyCache && list?.length) {
+    agyCache = list;
+    agyAt = Date.now();
+  }
+}
+export function refreshAgyModels() {
+  agyAt = 0;
+  return agyList();
+}
 
 function agyList() {
   const command = locate("agy");
@@ -47,7 +60,7 @@ function agyList() {
   });
 }
 
-function describe(provider, id, name, reasoning) {
+function describe(provider, id, name, reasoning, window) {
   const v = vendors[provider];
   return {
     key: `${provider}/${id}`,
@@ -57,7 +70,7 @@ function describe(provider, id, name, reasoning) {
     cli: true,
     vision: true,
     reasoning,
-    window: /gemini/i.test(id) ? 1000000 : v.window,
+    window: window ?? (/gemini/i.test(id) ? 1000000 : v.window),
     levels: reasoning ? efforts : ["off"],
   };
 }
@@ -65,8 +78,8 @@ function describe(provider, id, name, reasoning) {
 export async function cliModels() {
   const out = [];
   if (locate("claude"))
-    for (const [id, name] of claudeModels)
-      out.push(describe("claude-code", id, name, true));
+    for (const [id, name, window] of claudeModels)
+      out.push(describe("claude-code", id, name, true, window));
   if (locate("agy")) {
     const list = await agyList();
     if (list.length)
@@ -126,35 +139,80 @@ function render(m, lean = false) {
   return "";
 }
 
-// Recent context first: keep the opening request plus as much recent history as the budget allows.
+// Recent context first, while reserving room for the opening request / summary so it is never dropped.
 export function transcript(messages, budget, lean = false) {
-  const parts = messages.map((m) => render(m, lean)).filter(Boolean);
-  if (!parts.length) return "";
+  const entries = messages
+    .map((m) => ({ role: m.role, text: render(m, lean) }))
+    .filter((e) => e.text);
+  if (!entries.length) return "";
+  const totalLen = entries.reduce((n, e) => n + e.text.length + 2, 0);
+  if (totalLen <= budget) return entries.map((e) => e.text).join("\n\n");
+
+  // Always reserve room for the conversation anchor (latest summary if present, else first user prompt).
+  let anchorIdx = -1;
+  for (let k = entries.length - 1; k >= 0; k--) {
+    if (
+      entries[k].role === "compactionSummary" ||
+      entries[k].role === "branchSummary"
+    ) {
+      anchorIdx = k;
+      break;
+    }
+  }
+  if (anchorIdx < 0) anchorIdx = entries.findIndex((e) => e.role === "user");
+  const anchorCap = Math.max(
+    400,
+    Math.min(lean ? 3600 : 7200, Math.floor(budget * 0.24)),
+  );
+  const anchorText =
+    anchorIdx >= 0 ? clip(entries[anchorIdx].text, anchorCap) : "";
+  const markerReserve = 96;
+  const remaining = Math.max(
+    400,
+    budget - (anchorText ? anchorText.length + 2 : 0) - markerReserve,
+  );
+
   const kept = [];
   let used = 0,
-    i = parts.length - 1;
+    i = entries.length - 1;
   for (; i >= 0; i--) {
-    if (used + parts[i].length + 2 > budget) break;
-    kept.unshift(parts[i]);
-    used += parts[i].length + 2;
+    if (i === anchorIdx) continue;
+    const len = entries[i].text.length + 2;
+    if (used + len > remaining) break;
+    kept.unshift(entries[i].text);
+    used += len;
   }
-  if (i >= 0) {
-    const first = messages.findIndex(
-      (m) => m.role === "user" || m.role === "compactionSummary",
-    );
-    const opener =
-      first >= 0 && first <= i
-        ? clip(
-            parts[first] || "",
-            Math.max(0, Math.min(lean ? 2500 : 5000, budget - used - 200)),
-          )
-        : "";
-    kept.unshift(
-      `[… ${i + 1} earlier entries omitted. Inspect the project files for details …]`,
-    );
-    if (opener) kept.unshift(opener);
+
+  // If the anchor fell inside the kept range, we didn't actually omit anything before it.
+  if (i < 0) return entries.map((e) => e.text).join("\n\n");
+
+  const omitted = [];
+  let omittedCount = 0;
+  for (let k = 0; k <= i; k++) {
+    if (k === anchorIdx) continue;
+    omitted.push(k);
+    omittedCount++;
   }
-  return kept.join("\n\n");
+  // If we dropped the user message that was closest to the kept tail, squeeze in a short recap of it.
+  const latestDroppedUser = [...omitted]
+    .reverse()
+    .find((k) => entries[k].role === "user");
+  const out = [];
+  if (anchorText && anchorIdx <= i) out.push(anchorText);
+  if (omittedCount > 0) {
+    out.push(
+      `[… ${omittedCount} earlier entries omitted. Inspect the project files for details …]`,
+    );
+  }
+  if (latestDroppedUser != null && latestDroppedUser !== anchorIdx) {
+    const spare = Math.min(
+      lean ? 1800 : 3200,
+      Math.max(0, remaining - used - 40),
+    );
+    if (spare >= 300) out.push(clip(entries[latestDroppedUser].text, spare));
+  }
+  out.push(...kept);
+  return out.join("\n\n");
 }
 
 export function handoff({
@@ -885,11 +943,13 @@ export function runTurn({
     }
 
     entry.active = {
-      onEvent: (m) => (provider === "claude-code" ? claude : agy)(m),
-      onError: (msg) => {
+      onEvent: AsyncLocalStorage.bind((m) =>
+        (provider === "claude-code" ? claude : agy)(m),
+      ),
+      onError: AsyncLocalStorage.bind((msg) => {
         state.error = msg;
-      },
-      onClose: (code) => finish(code),
+      }),
+      onClose: AsyncLocalStorage.bind((code) => finish(code)),
     };
 
     try {

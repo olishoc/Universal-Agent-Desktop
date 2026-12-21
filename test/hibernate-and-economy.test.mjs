@@ -135,28 +135,34 @@ test("hibernation state machine, exact-wake scheduler and quota gating", () => {
     ]),
     true,
   );
+  // Scenery stays smoothly active everywhere (including conversations, unfocused windows, and local GPU jobs)
   assert.equal(
     shouldFreezeScenery({ local: true, live: true, focused: true }),
-    true,
+    false,
   );
   assert.equal(
     shouldFreezeScenery({ local: false, live: true, focused: true }),
     false,
   );
+  assert.equal(
+    shouldFreezeScenery({ still: true, live: true, focused: true }),
+    true,
+  );
+  assert.equal(shouldFreezeScenery({ live: false, focused: false }), true);
 
-  // Scenery budgets stay fluid (30 fps Eco, 60 fps Fluid/Cinema) while scaling resolution down behind chat
+  // Budgets stay fluid while cutting GPU cost via bounded resolution and balanced cadence
   assert.deepEqual(
     sceneryBudget({ local: true, hero: true, quality: "high" }),
-    { maxPixels: 280000, fps: 0 },
+    { maxPixels: 520000, fps: 15 },
   );
-  const convAuto = sceneryBudget({
-    hero: false,
-    quality: "auto",
-    chatOpacity: 86,
-  });
   const convEco = sceneryBudget({
     hero: false,
     quality: "eco",
+    chatOpacity: 86,
+  });
+  const convAuto = sceneryBudget({
+    hero: false,
+    quality: "auto",
     chatOpacity: 86,
   });
   const convGlass = sceneryBudget({
@@ -164,21 +170,36 @@ test("hibernation state machine, exact-wake scheduler and quota gating", () => {
     quality: "auto",
     chatOpacity: 68,
   });
+  const convUnfocused = sceneryBudget({
+    hero: false,
+    quality: "auto",
+    focused: false,
+    chatOpacity: 86,
+  });
+  const heroEco = sceneryBudget({ hero: true, quality: "eco" });
   const heroAuto = sceneryBudget({ hero: true, quality: "auto" });
+  const heroHigh = sceneryBudget({ hero: true, quality: "high" });
   const cinemaHigh = sceneryBudget({
     hero: true,
     cinema: true,
     quality: "high",
   });
-  assert.equal(convEco.fps, 30);
-  assert.equal(convAuto.fps, 60);
-  assert.equal(heroAuto.fps, 60);
+  assert.equal(convEco.fps, 20);
+  assert.equal(convAuto.fps, 30);
+  assert.equal(convGlass.fps, 30);
+  assert.equal(convUnfocused.fps, 20);
+  assert.equal(heroEco.fps, 20);
+  assert.equal(heroAuto.fps, 30);
+  assert.equal(heroHigh.fps, 60);
   assert.equal(cinemaHigh.fps, 60);
+  assert.ok(convUnfocused.maxPixels < convAuto.maxPixels);
   assert.ok(
     convEco.maxPixels < convAuto.maxPixels &&
       convAuto.maxPixels < convGlass.maxPixels &&
-      convGlass.maxPixels < heroAuto.maxPixels &&
-      heroAuto.maxPixels < cinemaHigh.maxPixels,
+      convGlass.maxPixels === heroEco.maxPixels &&
+      heroEco.maxPixels < heroAuto.maxPixels &&
+      heroAuto.maxPixels < heroHigh.maxPixels &&
+      heroHigh.maxPixels < cinemaHigh.maxPixels,
   );
 });
 

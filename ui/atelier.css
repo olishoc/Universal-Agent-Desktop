@@ -114,17 +114,6 @@
 .app:has(.horizon) :is(.main, .surface, .work.welcome) {
   background: transparent !important;
 }
-.app[data-local-gpu="1"]
-  :is(
-    .runPulse .row svg,
-    .supergoal .glyph,
-    .busy::before,
-    .pulse,
-    .tool.running::after,
-    .thread article.live::before
-  ) {
-  animation-play-state: paused;
-}
 @media (max-width: 480px) {
   .sceneRail button {
     padding: 0 6px;

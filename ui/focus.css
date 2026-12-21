@@ -48,14 +48,8 @@
   box-shadow: none;
 }
 .talk .runPulse {
-  padding: 3px 8px;
-  margin: 0 0 3px;
-  background: none;
-  border: none;
-  box-shadow: none;
-}
-.talk .runPulse .steps {
-  display: none;
+  padding: 8px 11px;
+  margin: 0 0 6px;
 }
 .talk .runPulse .row {
   cursor: pointer;
@@ -229,6 +223,27 @@
 }
 .goalHistory strong {
   white-space: pre-wrap;
+}
+.goalHistory .cpList {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.goalHistory .cpList .cp-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.goalHistory .cpList .cp-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.goalHistory .cpList .cp-blocked {
+  color: #e06c6c;
 }
 .supergoalForm .roundPresets {
   display: flex;

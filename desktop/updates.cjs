@@ -83,6 +83,7 @@ function updates(app, emit) {
   const local = join(downloads, "Workspace Updates");
   let pending,
     working = false,
+    lastCheckAt = 0,
     settings = { feed: "", auto: true },
     state = { status: "Idle" };
   try {
@@ -93,9 +94,10 @@ function updates(app, emit) {
     emit("update", state);
     return state;
   }
-  async function check() {
+  async function check({ retryOnTransient = true } = {}) {
     if (working) return state;
     working = true;
+    lastCheckAt = Date.now();
     notify("Checking signature…");
     try {
       const name = `latest-${process.platform}-x64.json`;
@@ -109,7 +111,8 @@ function updates(app, emit) {
         if (raw.length > 16000) throw Error("Update manifest too large");
       }
       const meta = parseSigned(JSON.parse(raw), process.platform);
-      if (!newer(meta.version, app.getVersion())) return notify("Up to date");
+      if (!newer(meta.version, app.getVersion()))
+        return notify("Up to date", { ready: false, version: null });
       await fs.promises.mkdir(staging, { recursive: true, mode: 0o700 });
       const file = join(staging, meta.file);
       if (!fs.existsSync(file) || (await hashFile(file)) !== meta.sha256) {
@@ -117,12 +120,27 @@ function updates(app, emit) {
         let count = 0;
         const h = createHash("sha256");
         try {
-          notify("Downloading " + meta.version);
+          notify("Downloading " + meta.version, {
+            progress: 0,
+            version: meta.version,
+          });
+          let lastEmit = 0;
           const meter = new Transform({
             transform(chunk, enc, done) {
               count += chunk.length;
               if (count > meta.bytes) return done(Error("Unexpected size"));
               h.update(chunk);
+              const now = Date.now();
+              if (now - lastEmit > 250) {
+                lastEmit = now;
+                notify("Downloading " + meta.version, {
+                  progress: Math.min(
+                    99,
+                    Math.round((count / meta.bytes) * 100),
+                  ),
+                  version: meta.version,
+                });
+              }
               done(null, chunk);
             },
           });
@@ -147,10 +165,23 @@ function updates(app, emit) {
             : settings.auto
               ? " · installs on quit"
               : ""),
-        { ready: true },
+        { ready: true, version: meta.version, progress: 100 },
       );
     } catch (e) {
-      return notify(e.code === "ENOENT" ? "No local release found" : e.message);
+      if (
+        retryOnTransient &&
+        settings.feed &&
+        e.code !== "ENOENT" &&
+        /fetch|timeout|network|ECONN|50\d/i.test(String(e.message || e))
+      ) {
+        setTimeout(() => {
+          if (settings.auto && !working) check({ retryOnTransient: false });
+        }, 15000).unref();
+      }
+      return notify(
+        e.code === "ENOENT" ? "No local release found" : e.message,
+        { progress: undefined },
+      );
     } finally {
       working = false;
     }
@@ -179,7 +210,11 @@ function updates(app, emit) {
     if (settings.auto) setTimeout(check, 8000).unref();
     setInterval(() => {
       if (settings.auto) check();
-    }, 6 * 3600000).unref();
+    }, 2 * 3600000).unref();
+  }
+  function maybeCheck() {
+    if (settings.auto && !working && Date.now() - lastCheckAt > 3600000)
+      check();
   }
   // Only check() may create pending, after verifying the release signature and bytes.
   let armed;
@@ -218,10 +253,16 @@ function updates(app, emit) {
     )
       throw Error("Staged installer was modified");
     // Wait for application exit before updating locked binaries. Only a verified path is passed via environment.
+    // Relaunch cleanly only when the user explicitly clicked Update (armed) and the installer exited 0.
+    const relaunch = armed
+      ? "; if($p.ExitCode -eq 0 -and (Test-Path -LiteralPath $env:DESKTOP_APP)){Start-Process -FilePath $env:DESKTOP_APP}"
+      : "";
     const command =
       "Wait-Process -Id " +
       process.pid +
-      ' -ErrorAction SilentlyContinue; if((Get-FileHash -LiteralPath $env:DESKTOP_RELEASE).Hash -eq $env:DESKTOP_HASH){Start-Process -FilePath $env:DESKTOP_RELEASE -ArgumentList "/S" -Wait}';
+      ' -ErrorAction SilentlyContinue; if((Get-FileHash -LiteralPath $env:DESKTOP_RELEASE).Hash -eq $env:DESKTOP_HASH){$p=Start-Process -FilePath $env:DESKTOP_RELEASE -ArgumentList "/S" -Wait -PassThru' +
+      relaunch +
+      "}";
     spawn(
       join(
         process.env.SystemRoot,
@@ -233,6 +274,7 @@ function updates(app, emit) {
           ...process.env,
           DESKTOP_RELEASE: file,
           DESKTOP_HASH: meta.sha256,
+          DESKTOP_APP: process.execPath,
         },
         detached: true,
         windowsHide: true,
@@ -244,6 +286,7 @@ function updates(app, emit) {
     check,
     configure,
     start,
+    maybeCheck,
     install,
     stagedUpdate,
     armUpdate,

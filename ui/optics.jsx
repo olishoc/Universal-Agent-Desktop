@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, LoaderCircle, GitBranch, X } from "lucide-react";
+import { ArrowRight, GitBranch } from "lucide-react";
 import { api, number, pretty } from "./components";
 
 // Each strand is a closed section of the same rotating, twisted toroidal surface.
@@ -17,7 +17,7 @@ export const Filament = memo(function Filament({
     if (!ctx) return;
     const reduced =
       still || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const d = Math.min(2, devicePixelRatio);
+    const d = Math.min(1.5, devicePixelRatio);
     canvas.width = 280 * d;
     canvas.height = 120 * d;
     ctx.scale(d, d);
@@ -31,8 +31,8 @@ export const Filament = memo(function Filament({
       : ["#0279c3", "#018d88", "#535ad3", "#963fc3", "#df6946"]
     ).entries())
       color.addColorStop(pos / 4, col);
-    const ring = Array.from({ length: 73 }, (_, j) => {
-      const u = (j * Math.PI) / 36;
+    const ring = Array.from({ length: 37 }, (_, j) => {
+      const u = (j * Math.PI) / 18;
       return {
         x: Math.cos(u),
         y: Math.sin(u),
@@ -40,17 +40,14 @@ export const Filament = memo(function Filament({
         s: Math.sin(3 * u),
       };
     });
+    const strands = 28,
+      buckets = [0, 1, 2, 3].map(() => []);
     let frame = 0,
-      lastDraw = 0;
+      timer = 0;
     function draw(now = performance.now()) {
       frame = 0;
       if (document.hidden || hibernating) return;
       const keep = !reduced && !hibernating && (live || document.hasFocus());
-      if (keep) {
-        frame = requestAnimationFrame(draw);
-        if (lastDraw && now - lastDraw < 15.5) return;
-      }
-      lastDraw = now;
       const t = reduced ? 1.18 : now * 0.00042;
       ctx.clearRect(-140, -60, 280, 120);
       ctx.globalCompositeOperation = "source-over";
@@ -58,30 +55,39 @@ export const Filament = memo(function Filament({
       ctx.fillStyle = glow;
       ctx.fillRect(-70, -60, 140, 120);
       ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
-      ctx.lineWidth = 0.82;
+      ctx.lineWidth = 0.92;
       ctx.strokeStyle = color;
       const twistCos = Math.cos(t * 0.68),
         twistSin = Math.sin(t * 0.68);
-      for (let i = 0; i < 60; i++) {
-        const b = (i * Math.PI) / 30,
-          cos = Math.cos(b + t * 0.42),
-          sin = Math.sin(b + t * 0.42);
-        ctx.globalAlpha = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(b + t * 2));
+      for (const b of buckets) b.length = 0;
+      for (let i = 0; i < strands; i++) {
+        const b = (i * Math.PI) / (strands / 2),
+          w = 0.5 + 0.5 * Math.sin(b + t * 2);
+        buckets[Math.min(3, Math.floor(w * 4))].push(b);
+      }
+      for (let k = 0; k < 4; k++) {
+        const list = buckets[k];
+        if (!list.length) continue;
+        ctx.globalAlpha = 0.19 + 0.23 * ((k + 0.5) / 4);
         ctx.beginPath();
-        const phase = t + cos * 0.5,
-          pc = Math.cos(phase),
-          ps = Math.sin(phase);
-        for (let j = 0; j <= 72; j++) {
-          const p = ring[j],
-            r = 34 + 11 * cos + 6 * (p.s * twistCos + p.c * twistSin),
-            x = r * p.x,
-            y = r * p.y,
-            z = 13 * sin + 14 * (p.c * pc - p.s * ps),
-            zoom = 170 / (170 - z * 0.45 - y * 0.38);
-          ctx.lineTo(
-            (x * 1.17 + y * 0.12) * zoom,
-            (y * 0.66 + z * 0.66 - x * 0.2) * zoom,
-          );
+        for (const b of list) {
+          const cos = Math.cos(b + t * 0.42),
+            sin = Math.sin(b + t * 0.42),
+            phase = t + cos * 0.5,
+            pc = Math.cos(phase),
+            ps = Math.sin(phase);
+          for (let j = 0; j <= 36; j++) {
+            const p = ring[j],
+              r = 34 + 11 * cos + 6 * (p.s * twistCos + p.c * twistSin),
+              x = r * p.x,
+              y = r * p.y,
+              z = 13 * sin + 14 * (p.c * pc - p.s * ps),
+              zoom = 170 / (170 - z * 0.45 - y * 0.38);
+            const px = (x * 1.17 + y * 0.12) * zoom,
+              py = (y * 0.66 + z * 0.66 - x * 0.2) * zoom;
+            if (j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
         }
         ctx.stroke();
       }
@@ -99,21 +105,29 @@ export const Filament = memo(function Filament({
         );
         ctx.fill();
       }
+      if (keep) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = 0;
+          if (!document.hidden && !hibernating)
+            frame = requestAnimationFrame(draw);
+        }, 25);
+      }
     }
     const wake = () => {
-      if (!document.hidden && !hibernating && !frame) {
-        lastDraw = 0;
+      if (!document.hidden && !hibernating && !frame && !timer) {
         frame = requestAnimationFrame(draw);
       }
     };
     const onFocus = () => {
-      if (live && frame) return;
+      if (live && (frame || timer)) return;
       wake();
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", onFocus);
     draw();
     return () => {
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", onFocus);
@@ -124,8 +138,17 @@ export const Filament = memo(function Filament({
 export function Time({ start }) {
   const [now, set] = useState(Date.now);
   useEffect(() => {
-    const t = setInterval(() => set(Date.now()), 1000);
-    return () => clearInterval(t);
+    const t = setInterval(() => {
+      if (!document.hidden) set(Date.now());
+    }, 1000);
+    const v = () => {
+      if (!document.hidden) set(Date.now());
+    };
+    document.addEventListener("visibilitychange", v);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", v);
+    };
   }, []);
   const s = Math.max(0, Math.round((now - start) / 1000));
   return (
@@ -135,7 +158,6 @@ export function Time({ start }) {
   );
 }
 export function RunPulse({ job, model, open }) {
-  const records = job.steps.slice(-4);
   return (
     <div className="runPulse">
       <div
@@ -145,7 +167,10 @@ export function RunPulse({ job, model, open }) {
         title="View live activity"
         onClick={open}
         onKeyDown={(e) => {
-          if (e.key === "Enter") open();
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
         }}
       >
         <span className="pulseBeacon" aria-hidden="true" />
@@ -171,30 +196,6 @@ export function RunPulse({ job, model, open }) {
           <Time start={job.started} />
         </span>
       </div>
-      {records.length > 0 && (
-        <div className="steps">
-          {records.map((s) => (
-            <span
-              className={s.error ? "error" : s.done ? "done" : "now"}
-              key={s.id}
-              title={s.hint}
-            >
-              {s.error ? (
-                <X />
-              ) : s.done ? (
-                <Check />
-              ) : (
-                <LoaderCircle className="spin" />
-              )}
-              <span>{s.name}</span>
-            </span>
-          ))}
-          <button type="button" onClick={open}>
-            {job.steps.length} {job.steps.length === 1 ? "action" : "actions"}{" "}
-            <ArrowRight />
-          </button>
-        </div>
-      )}
       {Object.entries(job.reviews).map(([name, state]) => (
         <div key={name} className="workerLine">
           <i

@@ -214,14 +214,15 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     flash: 0,
     dark: 1,
     still: false,
-    live: false,
+    live: true,
     color: lampColor("none"),
     lamp: [innerWidth * 0.62, innerHeight * 0.3, 400],
     pointer: null,
   };
   const rects = new Float32Array(MAX * 4),
     props = new Float32Array(MAX * 2),
-    gaps = new Float32Array(64);
+    gaps = new Float32Array(64),
+    radii = new WeakMap();
   let count = 0,
     frame = 0,
     timer = 0,
@@ -242,7 +243,11 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
       const r = el.getBoundingClientRect();
       if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight)
         continue;
-      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      let radius = radii.get(el);
+      if (radius === undefined) {
+        radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+        radii.set(el, radius);
+      }
       rects.set(
         [r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2],
         i * 4,
@@ -299,36 +304,41 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
   function tick(now) {
     frame = 0;
     if (document.hidden || state.hibernating) return;
-    const raw = rafLast ? now - rafLast : 16.7;
+    const raw = rafLast ? now - rafLast : 33.3;
     rafLast = now;
-    // "Keep animating in the background" (Settings → Appearance) keeps fluid 60 fps even when unfocused.
     const focused = state.live || document.hasFocus();
     const active = focused && !state.still;
-    if (active) frame = requestAnimationFrame(tick);
+    const minStep = focused ? 33 : 42;
+    if (active && drawn && now - last < minStep - 5) {
+      timer = setTimeout(
+        () => {
+          timer = 0;
+          schedule();
+        },
+        Math.max(8, minStep - (now - last) - 6),
+      );
+      return;
+    }
     // Resolution follows frame delivery: smoothly scale resolution down if overloaded instead of chopping fps.
-    if (active && raw < 60) {
+    if (active && raw < 160) {
       gaps[gapCount++ % gaps.length] = raw;
-      if (gapCount >= gaps.length && gapCount % 32 === 0 && now > cooldown) {
+      if (gapCount >= gaps.length && gapCount % 16 === 0 && now > cooldown) {
         const sorted = Array.from(gaps).sort((a, b) => a - b);
         const median = sorted[gaps.length >> 1];
-        const dropped =
-          sorted.filter((x) => x > median * 1.7).length / gaps.length;
-        if ((dropped > 0.12 || median > 22) && state.scale > 0.18) {
-          state.scale = Math.max(0.18, state.scale * 0.85);
-          cooldown = now + 1500;
-        } else if (dropped < 0.03 && median < 22 && state.scale < 0.4) {
-          state.scale = Math.min(0.4, state.scale * 1.06);
-          cooldown = now + 2500;
+        if (median > minStep * 1.45 && state.scale > 0.24) {
+          state.scale = Math.max(0.24, state.scale * 0.85);
+          cooldown = now + 2000;
+        } else if (median < minStep * 1.15 && state.scale < 0.45) {
+          state.scale = Math.min(0.45, state.scale * 1.05);
+          cooldown = now + 3000;
         }
       }
     }
-    // Cap smoothly at 60 fps (avoids 3x waste on 180 Hz displays) with zero slowdown when typing or unfocused.
-    if (active && drawn && now - last < 15) return;
-    const dt = Math.min(60, now - last || 16.7);
+    const dt = Math.min(180, now - last || minStep);
     last = now;
     drawn = true;
     const t = state.still ? 0 : (now - start) / 1000;
-    if (n++ % 12 === 0 || state.still || !focused) measure();
+    if (n++ % 60 === 0 || state.still || !focused) measure();
     const [gx, gy] = target(t);
     const k = state.still
       ? 1
@@ -344,7 +354,7 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
     state.energy += (state.target - state.energy) * (1 - Math.exp(-dt / 700));
     state.flash *= Math.exp(-dt / 260);
     // CSS lighting vars repaint every glass panel, so they move in ~1% steps, not every frame.
-    if (n % 4 === 0 || state.still) {
+    if (n % 3 === 0 || state.still) {
       const key = `${(state.lamp[0] / innerWidth).toFixed(2)} ${(state.lamp[1] / innerHeight).toFixed(2)} ${(Math.round(state.energy * 20) / 20).toFixed(2)}`;
       if (key !== sent) {
         sent = key;
@@ -355,11 +365,22 @@ export function startLight(benchCanvas, _glintCanvas, { onLight } = {}) {
         );
       }
     }
-    draw(bench, devicePixelRatio * state.scale, t);
+    draw(bench, Math.min(devicePixelRatio, 2) * state.scale, t);
     if (glints) draw(glints, Math.min(devicePixelRatio, 1.15) * 0.6, t);
+    // Keep the ambient silk veil, caustics, and dust motes smoothly alive while visible.
+    if (active) {
+      timer = setTimeout(
+        () => {
+          timer = 0;
+          schedule();
+        },
+        Math.max(8, minStep - 8),
+      );
+    }
   }
   function schedule() {
     clearTimeout(timer);
+    timer = 0;
     if (!frame && !document.hidden && !state.hibernating)
       frame = requestAnimationFrame(tick);
   }

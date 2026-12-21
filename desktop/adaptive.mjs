@@ -103,7 +103,8 @@ const formKey = (m, i) =>
 export const cacheStats = new Map();
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: grandfathered, to be split
-export function contextWindow(branch, lean = false, session = "") {
+export function contextWindow(branch, lean = false, session = "", opts = {}) {
+  const preservePrefix = !!opts?.preservePrefix;
   const archive = new Map(),
     hashes = new WeakMap(),
     summaries = new Map();
@@ -579,8 +580,16 @@ export function contextWindow(branch, lean = false, session = "") {
       lean ? 36000 : 96000,
       Math.max(9000, (limit || 32768) * (lean ? 0.95 : 1.45)),
     );
+    const baseTrigger = target * (lean ? 2 : 1.4);
+    // On large-window local models (e.g. 262K Muse Glimmer), KV memory is local and refolding
+    // the prefix forces a full 30s+ re-prefill. Keep new results capped, but only refold old
+    // cached forms once the frozen view approaches ~45% of the context window.
+    const refoldTrigger =
+      preservePrefix && limit
+        ? Math.max(baseTrigger, Math.floor(limit * 1.8))
+        : baseTrigger;
     let view = out;
-    if (reused && frozenSize > target * (lean ? 2 : 1.4)) {
+    if (reused && frozenSize > refoldTrigger) {
       // Pinned instructions can exceed the target by themselves. Don't invalidate
       // the prefix for trivial savings, or expand a previously capped result.
       const candidate = fresh.messages.map((m, i) =>
@@ -679,6 +688,24 @@ export function preferredLeanPrefixLevel(model, requestedLevel) {
   return unsupportedMedium ? "low" : requestedLevel;
 }
 
+// Empirically estimated sampling temperature for Muse Glimmer 1.5 under Auto (DFlash-2 tree verify).
+// Lower temp cuts Z13 wall time ~39% on reasoning/maths (64.3 -> 86.5 tok/s at T=0.4) with zero KV
+// prefix rebuild, while still escaping greedy repetition loops and warming open-ended creative prose.
+const CREATIVE_PROMPT =
+  /\b(story|poem|fiction|novel|brainstorm|creative writing|short essay|reddit post|histoire|po[eè]me)\b/i;
+export function autoTemperatureForMuse(
+  level,
+  { looped = false, failedSteps = 0, lastStop = "", task = "" } = {},
+) {
+  if (level === "off" || level === "minimal") return 0;
+  if (looped || lastStop === "length") return 0.7;
+  if (failedSteps >= 2) return 0.6;
+  if (task && CREATIVE_PROMPT.test(task)) return 0.7;
+  if (level === "low") return 0.3;
+  if (level === "medium") return 0.35;
+  return 0.4;
+}
+
 // Reasoning goes where decisions are made: planning (first call), diagnosis (failures, loops,
 // model hint) and anything novel. Mechanical follow-ups (running the check after an edit,
 // reading/searching, steps after a green test) drop to low. Ordinary execution runs one level
@@ -766,6 +793,21 @@ export function controller(
   };
 }
 
+// Keep large-window models (e.g. 1M) from aggressively compacting at ~7% context (80K),
+// while still bounding per-request re-read cost and preserving recent tool context.
+export function compactionSettings(contextWindow, lean = false) {
+  const win = Math.max(4096, Number(contextWindow) || 128000);
+  const workingCap = lean ? 320000 : 480000;
+  const minReserve = Math.min(
+    24000,
+    Math.max(Math.min(16384, Math.floor(win / 4)), Math.floor(win * 0.15)),
+  );
+  const reserveTokens =
+    win > workingCap ? Math.max(minReserve, win - workingCap) : minReserve;
+  const keepRecentTokens = Math.min(lean ? 24000 : 40000, Math.floor(win / 3));
+  return { enabled: true, reserveTokens, keepRecentTokens };
+}
+
 export function installAdaptive(
   session,
   archive,
@@ -774,6 +816,7 @@ export function installAdaptive(
   initialCache = 0,
   lean = false,
   prefixSensitive = isPrefixSensitiveThinking(session.model),
+  speedOf = null,
 ) {
   const agent = session.agent,
     prepare = agent.prepareRequest.bind(agent);
@@ -802,7 +845,7 @@ export function installAdaptive(
       session.thinkingLevel === baseline &&
       p.model.provider === session.model.provider &&
       p.model.id === session.model.id;
-    let level, reason;
+    let level, reason, temperature;
     if (!dynamic) [level, reason] = [p.thinkingLevel, "fixed"];
     else if (prefixSensitive) {
       // Spend at most one prefix rebuild per escalation step, never oscillate on routine turns.
@@ -820,6 +863,7 @@ export function installAdaptive(
         // climb one rung (low->medium->high) on repeated failures or tool loops, and drop to low
         // on truncated edit/write calls so output tokens go to code instead of <think> loops.
         const cur = latchedLevel || baseline;
+        const preResetFails = failedSteps;
         if (
           lastStop === "length" &&
           recent.some((m) => m.isError && EDIT_TOOLS.has(m.toolName)) &&
@@ -845,6 +889,24 @@ export function installAdaptive(
         }
         level = latchedLevel || baseline;
         if (!reason) reason = "cache-stable";
+        // Extract the active user prompt text on the first step so creative prompts stay warm.
+        const taskText =
+          trace.length === 0
+            ? p.context?.messages?.findLast?.((m) => m.role === "user")
+                ?.content || ""
+            : "";
+        const task =
+          typeof taskText === "string"
+            ? taskText
+            : Array.isArray(taskText)
+              ? taskText.map((b) => b?.text || "").join(" ")
+              : "";
+        temperature = autoTemperatureForMuse(level, {
+          looped,
+          failedSteps: preResetFails,
+          lastStop,
+          task,
+        });
       } else {
         if (
           gufo &&
@@ -888,10 +950,25 @@ export function installAdaptive(
       reason,
       omitted: projection?.omitted || 0,
       count: projection?.count || 0,
+      ...(temperature !== undefined ? { temperature } : {}),
     };
     notify(current);
+    const modelOut =
+      temperature !== undefined
+        ? {
+            ...p.model,
+            samplingParamsByThinkingLevel: {
+              ...(p.model.samplingParamsByThinkingLevel || {}),
+              [level]: {
+                ...(p.model.samplingParamsByThinkingLevel?.[level] || {}),
+                temperature,
+              },
+            },
+          }
+        : p.model;
     return {
       ...p,
+      model: modelOut,
       thinkingLevel: level,
       context: projection
         ? { ...p.context, messages: projection.messages }
@@ -916,12 +993,14 @@ export function installAdaptive(
     cache =
       (u.cacheRead || 0) /
       Math.max(1, (u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0));
+    const speed = speedOf?.(m);
     trace.push({
       ...current,
       at: m.timestamp,
       ms: Math.round(performance.now() - started),
       stop: m.stopReason,
       reasoning: u.reasoning,
+      ...(speed ? { speed } : {}),
     });
     current = undefined;
   });

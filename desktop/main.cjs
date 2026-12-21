@@ -19,6 +19,7 @@ const { createInterface } = require("node:readline");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL, fileURLToPath } = require("node:url");
+const { lineReader } = require("./lines.cjs");
 const { findRelativeFile, assertLocalPath } = require("./resolve-path.cjs");
 const win32 = process.platform === "win32";
 const root = path.join(__dirname, "..");
@@ -32,10 +33,100 @@ let win,
   closing = false,
   seq = 0;
 const pending = new Map();
+const popouts = new Map();
 const emit = (event, data, runId) => {
-  if (win && !win.isDestroyed())
-    win.webContents.send("pi:event", { event, data, runId });
+  const payload = { event, data, runId };
+  if (win && !win.isDestroyed()) win.webContents.send("pi:event", payload);
+  for (const pw of popouts.values()) {
+    if (pw && !pw.isDestroyed()) pw.webContents.send("pi:event", payload);
+  }
 };
+const POPOUT_ROLES = {
+  team: { label: "Team telemetry", w: 540, h: 780 },
+  captain: { label: "Captain", w: 500, h: 700 },
+  advisor: { label: "Advisor", w: 500, h: 700 },
+  king: { label: "King · North Star", w: 500, h: 700 },
+  research: { label: "Researcher", w: 500, h: 680 },
+  worker: { label: "Workers", w: 520, h: 700 },
+};
+const POPOUT_METHODS = new Set([
+  "system",
+  "models",
+  "list",
+  "load",
+  "teamState",
+  "teamSteer",
+  "teamAsk",
+  "updateCrew",
+  "openPath",
+  "copy",
+  "theme",
+  "zoom",
+  "openPopout",
+  "closePopout",
+]);
+function openPopoutWindow({
+  role = "team",
+  sessionId = "",
+  runId = "",
+  cwd = "",
+  title = "",
+} = {}) {
+  const safeRole = Object.hasOwn(POPOUT_ROLES, role) ? role : "team";
+  const key = `${safeRole}:${sessionId || "live"}`;
+  const existing = popouts.get(key);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+    return { ok: true, key, reused: true };
+  }
+  const spec = POPOUT_ROLES[safeRole];
+  const qs = new URLSearchParams({
+    popout: safeRole,
+    ...(sessionId ? { session: String(sessionId) } : {}),
+    ...(runId ? { runId: String(runId) } : {}),
+    ...(cwd ? { cwd: String(cwd) } : {}),
+  });
+  const pop = new BrowserWindow({
+    width: spec.w,
+    height: spec.h,
+    minWidth: 340,
+    minHeight: 400,
+    title: title
+      ? `${spec.label} · ${String(title).slice(0, 48)}`
+      : `${spec.label} · UAD`,
+    icon: path.join(root, "build", "pi.png"),
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: "#100f0d",
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin"
+      ? {}
+      : {
+          titleBarOverlay: {
+            height: 42,
+            color: "#00000000",
+            symbolColor: "#bdb5a8",
+          },
+        }),
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      preload: path.join(__dirname, "preload.cjs"),
+    },
+  });
+  pop.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  pop.webContents.on("will-navigate", (e) => e.preventDefault());
+  pop.webContents.on("will-attach-webview", (e) => e.preventDefault());
+  pop.once("ready-to-show", () => pop.show());
+  pop.on("closed", () => popouts.delete(key));
+  popouts.set(key, pop);
+  pop.loadURL(`${page}?${qs.toString()}`);
+  return { ok: true, key, count: popouts.size };
+}
 function shutdown() {
   const proc = worker;
   worker = undefined;
@@ -54,22 +145,17 @@ const jsonLine = (value) =>
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029") + "\n";
 function onJsonLines(stream, onLine) {
-  let buf = "";
+  const reader = lineReader(onLine);
   stream.setEncoding("utf8");
-  stream.on("data", (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf("\n")) !== -1) {
-      const line = buf.slice(0, i).replace(/\r$/, "");
-      buf = buf.slice(i + 1);
-      if (line) onLine(line);
-    }
-  });
-  stream.on("end", () => {
-    const line = buf.replace(/\r$/, "");
-    buf = "";
-    if (line) onLine(line);
-  });
+  stream.on("data", (chunk) => reader.push(chunk));
+  stream.on("end", () => reader.end());
+}
+// WSL cannot see Windows' free memory, and Windows is usually the first to run out.
+function shareMemory(child) {
+  if (worker !== child) return;
+  const windowsMemory = { free: os.freemem(), total: os.totalmem() };
+  child.stdin.write(jsonLine({ windowsMemory }));
+  setTimeout(() => shareMemory(child), 500).unref();
 }
 function launch(backend) {
   shutdown();
@@ -148,6 +234,7 @@ function launch(backend) {
   child.on("error", fail);
   child.on("exit", () => fail());
   child.stdin.on("error", fail);
+  if (win32 && backend === "wsl") shareMemory(child);
 }
 function request(method, params) {
   if (!worker) throw Error("Connect to the engine first");
@@ -163,7 +250,8 @@ const running = () =>
   );
 let tray,
   quitting = false,
-  updating = false;
+  updating = false,
+  patchingLocal = false;
 // A newer unpacked build staged as Documents\UAD-<version>\UAD (Windows only).
 function stagedUpdate() {
   return host.stagedUpdate();
@@ -179,6 +267,11 @@ function restoreWindow() {
 const engineMethods = [
   "watchReady",
   "cancelBackground",
+  "updateCrew",
+  "setSessionFolder",
+  "teamState",
+  "teamSteer",
+  "teamAsk",
   "list",
   "search",
   "load",
@@ -206,15 +299,69 @@ const engineMethods = [
   "stop",
 ];
 ipcMain.handle("pi:call", async (e, method, params = {}) => {
-  if (
-    e.sender !== win.webContents ||
-    e.senderFrame !== win.webContents.mainFrame ||
-    e.senderFrame.url !== page
-  )
+  const fromMain =
+    e.sender === win.webContents &&
+    e.senderFrame === win.webContents.mainFrame &&
+    e.senderFrame.url === page;
+  const fromPopout =
+    !fromMain &&
+    [...popouts.values()].some(
+      (pw) =>
+        !pw.isDestroyed() &&
+        e.sender === pw.webContents &&
+        e.senderFrame === pw.webContents.mainFrame &&
+        e.senderFrame.url.startsWith(page + "?popout="),
+    );
+  if (!fromMain && !(fromPopout && POPOUT_METHODS.has(method)))
     throw Error("Untrusted frame");
+  if (method === "openPopout") return openPopoutWindow(params);
+  if (method === "closePopout") {
+    for (const [k, pw] of popouts.entries()) {
+      if (pw.webContents === e.sender) {
+        pw.close();
+        popouts.delete(k);
+        return true;
+      }
+    }
+    return false;
+  }
   if (Object.hasOwn(host.calls, method)) return host.calls[method](params);
   if (engineMethods.includes(method)) return request(method, params);
   switch (method) {
+    case "localPatchStatus":
+      return host.localPatch.status();
+    case "localPatchApply": {
+      if (updating || patchingLocal) throw Error("Update already starting");
+      patchingLocal = true;
+      try {
+        const info = await host.localPatch.prepare();
+        const extra =
+          info.diff.count > info.diff.sample.length
+            ? `\n…and ${info.diff.count - info.diff.sample.length} more`
+            : "";
+        const choice = await dialog.showMessageBox(win, {
+          message: `Apply local runtime update (${info.diff.count} file${info.diff.count === 1 ? "" : "s"}) and restart?`,
+          detail:
+            `Source: ${info.src}\nChanged: ${info.diff.sample.join(", ")}${extra}\n\nBacks up build/ and desktop/ first and keeps your version number (${app.getVersion()}) and saved sessions.` +
+            (running() ? "\nActive tasks will be stopped." : ""),
+          buttons: ["Cancel", "Apply and restart"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        if (!choice.response) {
+          patchingLocal = false;
+          return null;
+        }
+        const result = await host.localPatch.apply();
+        closing = quitting = true;
+        setTimeout(() => app.quit(), 300);
+        return result;
+      } catch (error) {
+        patchingLocal = false;
+        dialog.showErrorBox("Local update could not start", error.message);
+        throw error;
+      }
+    }
     case "stagedUpdate":
       return stagedUpdate();
     case "updateNow": {
@@ -394,18 +541,26 @@ ipcMain.handle("pi:call", async (e, method, params = {}) => {
       live = !!params.on;
       syncThrottling();
       return;
-    case "zoom":
-      win.webContents.setZoomFactor(
+    case "zoom": {
+      const targetWc = fromPopout ? e.sender : win.webContents;
+      targetWc.setZoomFactor(
         Math.max(0.8, Math.min(1.4, Number(params.value) || 1)),
       );
       return;
+    }
     case "theme":
-      if (process.platform !== "darwin")
-        win.setTitleBarOverlay({
+      if (process.platform !== "darwin") {
+        const overlay = {
           height: 50,
           color: "#00000000",
           symbolColor: params.dark ? "#bdb5a8" : "#3b352d",
-        });
+        };
+        if (win && !win.isDestroyed()) win.setTitleBarOverlay(overlay);
+        for (const pw of popouts.values()) {
+          if (pw && !pw.isDestroyed())
+            pw.setTitleBarOverlay({ ...overlay, height: 42 });
+        }
+      }
       return;
     default:
       throw Error("Unknown operation");
@@ -578,7 +733,12 @@ function createWindow() {
       preload: path.join(__dirname, "preload.cjs"),
     },
   });
-  host = require("./host.cjs").host(() => win, emit, request);
+  host = require("./host.cjs").host(
+    () => win,
+    emit,
+    request,
+    () => distro,
+  );
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.on("will-attach-webview", (e) => e.preventDefault());
@@ -628,13 +788,24 @@ function createWindow() {
         });
     }
   });
+  win.on("focus", () => {
+    try {
+      host?.maybeCheck?.();
+    } catch {}
+  });
   win.on("closed", () => {
+    for (const pw of popouts.values()) {
+      if (!pw.isDestroyed()) pw.close();
+    }
+    popouts.clear();
     host.close();
     shutdown();
-    try {
-      host.install();
-    } catch (e) {
-      console.error(e.message);
+    if (!patchingLocal) {
+      try {
+        host.install();
+      } catch (e) {
+        console.error(e.message);
+      }
     }
     app.quit();
   });

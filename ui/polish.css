@@ -117,12 +117,9 @@
   --turn-gap: 38px;
 }
 
-/* Background blur for WebGL2 horizon */
-.horizon canvas {
+/* Background blur for WebGL2 horizon (only promote/filter when blur > 0) */
+:root[data-bg-blur="1"] .horizon canvas {
   filter: blur(var(--bg-blur, 0px));
-  transition: filter 0.25s ease;
-}
-:root:not([style*="--bg-blur: 0px"]) .horizon canvas {
   transform: scale(1.03);
 }
 
@@ -615,7 +612,7 @@ details.tool.running .toolDot {
     var(--accent-pop),
     transparent
   );
-  opacity: 0.55;
+  opacity: 0.6;
   animation: pulseSweep 2.4s ease-in-out infinite;
 }
 .runPulseHead {
@@ -658,6 +655,9 @@ details.tool.running .toolDot {
   font-variant-numeric: tabular-nums;
 }
 :root .app .runPulse .steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   margin-top: 9px;
   padding-top: 8px;
   border-top: 1px solid var(--rule);
@@ -861,4 +861,628 @@ details.tool.running .toolDot {
 :root .app .scenes.scenesGrid [aria-pressed="true"] {
   outline: 1px solid var(--ink) !important;
   outline-offset: 3px;
+}
+
+/* --- High-visibility automatic update pill (top-left sidebar header) --- */
+:root .app .sidebar .updateNow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid
+    color-mix(in srgb, var(--ember, var(--accent)) 65%, transparent);
+  background: color-mix(in srgb, var(--ember, var(--accent)) 18%, var(--sheet));
+  color: var(--ink);
+  font: 600 11px var(--type);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+:root .app .sidebar .updateNow:hover {
+  background: color-mix(in srgb, var(--ember, var(--accent)) 30%, var(--sheet));
+  border-color: var(--ember, var(--accent));
+  transform: translateY(-1px);
+}
+:root .app .sidebar .updateNow:active {
+  transform: scale(0.97);
+}
+:root .app .sidebar .updateProgress {
+  font: 500 10.5px var(--mono);
+  color: var(--quiet);
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Context ring & clickable tok/s tuner pill in Readout --- */
+.ctxRing {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.ctxRing .ctxTrack {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.ctxRing .ctxFill {
+  fill: none;
+  stroke: var(--ember, var(--accent));
+  transition:
+    stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 0.25s ease;
+}
+.ctxRing.warn .ctxFill {
+  stroke: #e0a23c;
+}
+.ctxRing.hot .ctxFill {
+  stroke: #e06c6c;
+}
+.ctxRing.est .ctxFill {
+  opacity: 0.82;
+}
+
+:root .app .readout .readoutBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+:root .app .readout .readoutBtn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: var(--rule);
+  color: var(--ink);
+}
+:root .app .readout .readoutBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:root .app .readout .readoutTps.live {
+  color: var(--ink);
+  border-color: color-mix(
+    in srgb,
+    var(--ember, var(--accent)) 45%,
+    transparent
+  );
+  background: color-mix(in srgb, var(--ember, var(--accent)) 12%, transparent);
+}
+.tpsDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ember, var(--accent));
+  animation: pulseDot 1.2s ease-in-out infinite;
+}
+
+/* --- Model Telemetry & Tuner Dialog --- */
+.tuner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tunerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tunerHero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.tunerHero strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.tunerHero small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tunerHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tunerGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .tunerGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tunerStat {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--sheet) 72%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.tunerStat .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tunerStat strong {
+  font-size: 20px;
+  line-height: 1.15;
+  color: var(--ink);
+  font-weight: 600;
+}
+.tunerStat strong.live {
+  color: var(--ember, var(--accent));
+}
+.tunerStat strong small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.tunerStat > small {
+  font-size: 11px;
+  color: var(--sub);
+}
+.tunerControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tunerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tunerRow .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tunerPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tunerPills button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--muted);
+  font: 500 11.5px var(--type);
+  text-transform: capitalize;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+.tunerPills button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+.tunerPills button.active {
+  background: var(--ink);
+  color: var(--ground);
+  border-color: var(--ink);
+}
+.tunerTrace table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 11.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.tunerTrace th,
+.tunerTrace td {
+  text-align: left;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.tunerTrace th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* --- In-chat collapsible task checklist (Claude Code Desktop style) --- */
+.inlineTasks {
+  margin-bottom: 6px;
+  border-radius: 11px;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--sheet) 82%, transparent);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.inlineTasks.open {
+  border-color: var(--rule-strong);
+}
+.inlineTasks.allDone {
+  opacity: 0.88;
+}
+.inlineTasksHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12px var(--type);
+  text-align: left;
+  cursor: pointer;
+}
+.inlineTasksHead:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.inlineTasksGlyph {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.inlineTasksTitle {
+  flex: 1;
+  min-width: 0;
+}
+.inlineTasksMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 11px var(--mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.inlineTasksBar {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  overflow: hidden;
+}
+.inlineTasksBar i {
+  display: block;
+  height: 100%;
+  background: var(--ember, var(--accent));
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.inlineTasksBody {
+  border-top: 1px solid var(--rule);
+  padding: 6px 4px 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.inlineTasksBody ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.itRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.itRow:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.itRow.done .itText {
+  text-decoration: line-through;
+  opacity: 0.58;
+}
+.itRow.active .itText {
+  font-weight: 600;
+}
+.itRow.blocked .itText {
+  color: #e0a23c;
+}
+.itText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.itToggle {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  cursor: pointer;
+}
+.inlineTasksFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 2px;
+  border-top: 1px solid var(--rule);
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.linkBtn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 11px;
+}
+.linkBtn:hover {
+  text-decoration: underline;
+}
+.tDone {
+  color: var(--green, #4cc38a);
+}
+.tActive {
+  color: var(--ember, var(--accent));
+}
+.tBlocked {
+  color: #e0a23c;
+}
+.tOpen {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+/* --- Unarmed WAIT notice right above composer --- */
+.waitWakeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #e0a23c 45%, transparent);
+  background: color-mix(in srgb, #e0a23c 11%, var(--sheet));
+  font-size: 12px;
+  color: var(--ink);
+}
+.waitWakeBar svg {
+  flex: none;
+  color: #e0a23c;
+}
+.waitWakeBar span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Magnetic send button & calm loading indicator --- */
+:root .app .composer .send.magnetic {
+  transform: translate(var(--mag-x, 0px), var(--mag-y, 0px));
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.16s ease,
+    opacity 0.16s ease;
+}
+:root .app .composer .send.magnetic:active:not(:disabled) {
+  transform: translate(var(--mag-x, 0px), var(--mag-y, 0px)) scale(0.94);
+}
+:root .app .composer .send.loading {
+  position: relative;
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--ember, var(--accent)) 45%, transparent) !important;
+}
+
+/* Calm, non-flashing supergoal running state */
+:root .app .supergoal.running .glyph,
+:root .app .supergoal.ready .glyph {
+  animation: none !important;
+  opacity: 0.95;
+}
+
+/* Respect reduced motion everywhere */
+@media (prefers-reduced-motion: reduce) {
+  .ctxRing .ctxFill,
+  .inlineTasksBar i,
+  .tpsDot,
+  :root .app .composer .send.magnetic,
+  :root .app .sidebar .updateNow {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}
+:root[data-still="true"] .tpsDot,
+:root[data-still="true"] .ctxRing .ctxFill,
+:root[data-still="true"] .inlineTasksBar i,
+:root[data-still="true"] .composer .send.magnetic {
+  transition: none !important;
+  animation: none !important;
+  transform: none !important;
+}
+
+/* 0.2.33: grouped sessions, Ship control, folded attachments, readout that fits */
+:root .app .sidebar .history section + section > .sectionLabel,
+:root .app .sidebar .history .session + .sectionLabel {
+  margin-top: 14px;
+}
+:root .app .sidebar .history section > .sectionLabel {
+  min-height: 26px;
+}
+:root .app .sidebar .session small.stall {
+  opacity: 0.72;
+}
+:root .app .sidebar .moreSessions {
+  display: block;
+  width: 100%;
+  padding: 9px 8px;
+  margin-top: 4px;
+  background: none;
+  border: 0;
+  color: var(--sub);
+  font: 11px var(--mono, monospace);
+  text-align: left;
+  cursor: pointer;
+}
+:root .app .sidebar .moreSessions:hover {
+  color: var(--ink);
+}
+:root .app .top .shipSwitch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+:root .app .top .shipSwitch .chip {
+  padding-right: 4px;
+}
+:root .app .top .shipSwitch .shipSettings {
+  width: 20px;
+  min-width: 20px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--sub);
+  cursor: pointer;
+}
+:root .app .top .shipSwitch .shipSettings svg {
+  width: 12px;
+  height: 12px;
+}
+:root .app .top .shipSwitch .shipSettings:hover:not(:disabled) {
+  color: var(--ink);
+}
+:root .app .thread .attached {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+}
+:root .app .thread .attached summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  list-style: none;
+  font: 12px var(--mono, monospace);
+  color: var(--muted);
+}
+:root .app .thread .attached summary::-webkit-details-marker {
+  display: none;
+}
+:root .app .thread .attached summary:hover {
+  color: var(--ink);
+}
+:root .app .thread .attached small {
+  margin-left: auto;
+  color: var(--sub);
+  white-space: nowrap;
+}
+:root .app .thread .attached pre {
+  max-height: 340px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  font: 12px/1.55 var(--mono, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:root .app .thread .olderNote {
+  margin: 4px 0 18px;
+  text-align: center;
+  font: 11px var(--mono, monospace);
+  color: var(--sub);
+}
+:root .app .resumeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+:root .app .resumeBar > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+/* The bottom line drops its least useful facts instead of cutting words in half. */
+:root .app .readout {
+  overflow: hidden;
+}
+:root .app .readout > * {
+  flex: none;
+}
+:root .app .readout > .grow {
+  flex: 1 1 0;
+}
+:root .app .readout > span:first-child {
+  flex: 0 1 auto;
+  min-width: 72px;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container work (max-width: 860px) {
+  :root .app .readout > span:last-child {
+    display: none;
+  }
+}
+@container work (max-width: 760px) {
+  :root .app .readout > span[title^="Tokens read"],
+  :root .app .readout > span[title^="Session API"] {
+    display: none;
+  }
+}
+:root .app :is(button, a, summary, input, textarea, select):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+:root .app .composer textarea:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .app * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* In a narrow window the side panel floats over the chat, so it cannot be see-through. */
+@media (max-width: 1120px) {
+  :root .app .inspector,
+  :root .app:has(.horizon) .inspector {
+    background: var(--canvas) !important;
+    backdrop-filter: none;
+  }
 }

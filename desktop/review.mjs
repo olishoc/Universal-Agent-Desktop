@@ -12,6 +12,7 @@ export function locate(name) {
   if (!vendors.includes(name)) return;
   const dirs = [
     join(homedir(), ".local", "bin"),
+    join(homedir(), ".local", "share", "pi-node", "current", "bin"),
     ...(process.env.PATH || "").split(delimiter),
   ];
   if (windows && process.env.APPDATA)
@@ -47,12 +48,22 @@ export function reviewerEnvironment(env = process.env) {
 }
 
 const TIERS = ["fast", "balanced", "deep"];
-function tierArgs(name, tier) {
+const MODEL_ID = /^[\w.:-]{2,80}$/;
+function tierArgs(name, tier, modelOverride) {
+  const override =
+    typeof modelOverride === "string" && MODEL_ID.test(modelOverride)
+      ? modelOverride
+      : "";
   if (name === "claude") {
     const base = [
       "--disable-slash-commands",
       "--exclude-dynamic-system-prompt-sections",
     ];
+    if (override) {
+      const effort =
+        tier === "fast" ? "low" : tier === "deep" ? "high" : "medium";
+      return [...base, "--model", override, "--effort", effort];
+    }
     if (tier === "fast")
       return [...base, "--model", "haiku", "--effort", "low"];
     if (tier === "deep") return [...base, "--effort", "high"];
@@ -60,6 +71,7 @@ function tierArgs(name, tier) {
   }
   if (name === "agy") {
     const base = ["--disable-slash-commands"];
+    if (override) return [...base, "--model", override];
     if (tier === "fast") return [...base, "--model", "gemini-4-hydrogen-low"];
     if (tier === "balanced")
       return [...base, "--model", "gemini-4-carbon-medium"];
@@ -80,6 +92,8 @@ export function review(
   edit = false,
   lean = false,
   tier,
+  modelOverride,
+  metrics,
 ) {
   const command = locate(name);
   if (!command)
@@ -98,7 +112,7 @@ export function review(
       : "") +
     "\n\n" +
     task;
-  const extra = tierArgs(name, level);
+  const extra = tierArgs(name, level, modelOverride);
   const timeoutSec = Math.max(30, Math.ceil(timeout / 1000));
   const args =
     name === "agy"
@@ -210,6 +224,15 @@ export function review(
             const d = JSON.parse(text),
               u = d.usage || {};
             text = String(d.result || "").trim();
+            if (metrics && d.usage)
+              Object.assign(metrics, {
+                input: u.input_tokens,
+                output: u.output_tokens,
+                cacheRead: u.cache_read_input_tokens,
+                cacheWrite: u.cache_creation_input_tokens,
+                turns: d.num_turns,
+                cost: d.total_cost_usd,
+              });
             workerLedger.push({
               agent: name,
               at: Date.now(),

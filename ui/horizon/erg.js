@@ -3,12 +3,17 @@
 // the lower half stores exposure to crest winds. Limit camera travel at depth breaks.
 import radiance from "../erg.webp";
 import field from "../erg-field.webp";
+import { getNoiseRG } from "./noise";
 
 const header = `#version 300 es
 precision highp float;
 uniform sampler2D terrain;
 uniform float clock;
 `;
+const GW = 320,
+  GH = 180,
+  GX = GW + 1,
+  INDICES = GW * GH * 6;
 const vertex =
   header +
   `
@@ -17,7 +22,7 @@ out vec2 uv;
 out float near;
 void main() {
   int id = gl_VertexID;
-  uv = vec2(id % 321, id / 321) / vec2(320., 180.);
+  uv = vec2(id % ${GX}, id / ${GX}) / vec2(${GW}., ${GH}.);
   near = textureLod(terrain,vec2(uv.x,uv.y*.499),0.).r;
   vec2 camera = eye*vec2(.004,.003) + vec2(.006*sin(clock*.135),.003*sin(clock*.18));
   vec2 center = vec2(.5 + .216*(1.-extent.x),.5);
@@ -44,7 +49,7 @@ void main() {
   float hem=smoothstep(10.,56.,cloth.x)*(1.-smoothstep(62.,94.,cloth.x));
   hem*=smoothstep(-127.,-106.,cloth.y)*(1.-smoothstep(-34.,-8.,cloth.y));
   p.y += hem*(sin(clock*1.73-cloth.x*.067)+.5*sin(clock*2.43-cloth.y*.05))*.00235;
-  vec3 color=texture(sand,p,-.48).rgb;
+  vec3 color=texture(sand,p).rgb;
   float strength=texture(terrain,vec2(uv.x,.5005+uv.y*.499)).r;
   if(strength>.003){
     vec2 q=vec2(p.x*22.-clock*.74,(p.y+p.x*.13)*117.+clock*.13);
@@ -130,7 +135,7 @@ export function createErg(canvas) {
       0.987 * Math.min(1, ratio),
       0.987 * Math.min(1, 1 / ratio),
     );
-    gl.drawElements(gl.TRIANGLES, 320 * 180 * 6, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, INDICES, gl.UNSIGNED_SHORT, 0);
     if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
   }
   try {
@@ -155,31 +160,26 @@ export function createErg(canvas) {
     clock = location("clock");
     eye = location("eye");
     extent = location("extent");
-    const faces = new Uint16Array(320 * 180 * 6);
-    for (let j = 0, k = 0; j < 180; j++)
-      for (let i = 0; i < 320; i++) {
-        const a = j * 321 + i;
-        faces.set([a, a + 321, a + 1, a + 1, a + 321, a + 322], k);
+    const faces = new Uint16Array(INDICES);
+    for (let j = 0, k = 0; j < GH; j++)
+      for (let i = 0; i < GW; i++) {
+        const a = j * GX + i;
+        faces.set([a, a + GX, a + 1, a + 1, a + GX, a + GX + 1], k);
         k += 6;
       }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
     texture(2, "wind", gl.REPEAT);
-    let seed = 2361;
-    const noise = Uint8Array.from(
-      { length: 65536 },
-      () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 24,
-    );
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
-      gl.R8,
+      gl.RG8,
       256,
       256,
       0,
-      gl.RED,
+      gl.RG,
       gl.UNSIGNED_BYTE,
-      noise,
+      getNoiseRG(2361),
     );
     for (const [unit, url] of [radiance, field].entries()) {
       const image = new Image();

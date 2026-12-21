@@ -6,6 +6,7 @@ import {
   controller,
   isPrefixSensitiveThinking,
   preferredLeanPrefixLevel,
+  autoTemperatureForMuse,
 } from "../desktop/adaptive.mjs";
 import { desktopTools } from "../desktop/lab.mjs";
 const result = (text, isError = false) => ({
@@ -664,12 +665,16 @@ test("Muse Glimmer Auto climbs cache-stably low->medium->high on loops/failures 
       "xhigh",
     ],
   };
-  installAdaptive(session, null, true, () => {}, 0.9, true);
+  const policy = installAdaptive(session, null, true, () => {}, 0.9, true);
   const seen = [];
+  const temps = [];
   const step = async (toolMsg, stop = "stop", calls = []) => {
     if (toolMsg) emit(toolMsg);
     const p = await session.agent.prepareRequest({});
     seen.push(p.thinkingLevel);
+    temps.push(
+      p.model.samplingParamsByThinkingLevel[p.thinkingLevel].temperature,
+    );
     emit({
       role: "assistant",
       timestamp: seen.length,
@@ -737,4 +742,18 @@ test("Muse Glimmer Auto climbs cache-stably low->medium->high on loops/failures 
     "high",
     "low",
   ]);
+  assert.deepEqual(temps, [0.3, 0.3, 0.6, 0.35, 0.35, 0.6, 0.4, 0.7]);
+  // Original model object must not be mutated.
+  assert.equal(
+    museModel.samplingParamsByThinkingLevel.low.temperature,
+    undefined,
+  );
+  assert.equal(
+    autoTemperatureForMuse("low", {
+      task: "Write a short story about a lighthouse",
+    }),
+    0.7,
+  );
+  assert.equal(autoTemperatureForMuse("high"), 0.4);
+  assert.equal(autoTemperatureForMuse("off"), 0);
 });

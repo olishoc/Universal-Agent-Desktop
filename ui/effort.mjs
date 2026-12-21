@@ -100,7 +100,7 @@ export function presetFor(models = [], currentKey = "", tier = "balanced") {
       tier === "fast"
         ? findBy(same, [/^haiku$/i, /haiku/i]) || cur
         : tier === "deep"
-          ? findBy(same, [/^opus$/i, /opus/i]) || cur
+          ? findBy(same, [/^claude-opus-5-6$/i, /^opus$/i, /opus/i]) || cur
           : findBy(same, [/^sonnet$/i, /sonnet/i]) || cur;
     return {
       model: target.key,

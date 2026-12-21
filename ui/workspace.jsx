@@ -40,9 +40,9 @@ import { startLight, lampColor } from "./raylight";
 import { shouldPollQuota } from "./hibernate.mjs";
 import { Time, Cache } from "./optics";
 import { percentLabel } from "./usage.mjs";
+import { ContextRing } from "./model-tuner";
 import {
   ArrowUpRight,
-  BookOpen,
   ScanSearch,
   ListChecks,
   FileCode2,
@@ -185,8 +185,8 @@ const claudeLeft = (q) => {
   );
 };
 
-/* Instrument readout along the bottom: context, tokens, cost, memory, quotas, engine. */
-export function Readout({
+/* Instrument readout along the bottom: context ring, tok/s tuner, tokens, cost, quotas, engine. */
+export const Readout = memo(function Readout({
   usage,
   totals,
   model,
@@ -197,35 +197,59 @@ export function Readout({
   warmCli = 0,
   canCompact = false,
   onCompact,
+  speed = null,
+  onOpenTuner,
 }) {
   const quota = useQuota(!!hibernating);
   const pct = usage?.percent;
   const c = claudeLeft(quota),
     g = left(quota?.antigravity, /gemini/i);
+  const tpsText =
+    speed?.tps != null
+      ? `${speed.estimated ? "~" : ""}${speed.tps.toFixed(1)}`
+      : null;
   return (
     <div className="readout" data-glass="22">
       <span>
         <i className={"vdot " + vendorOf(model)} />
         <b>{model ? model.name.replace(/ · .*/, "") : "no model"}</b>
       </span>
-      <span
+      <button
+        type="button"
+        className="readoutBtn readoutCtx"
         title={
-          usage?.estimated
-            ? "Estimated from the last model response"
-            : "Context window used"
+          usage?.tokens != null
+            ? `Context: ${number(usage.tokens)} / ${number(usage.contextWindow)} — click for telemetry & tuner`
+            : "Context window & telemetry — click to open"
         }
+        onClick={onOpenTuner}
       >
-        ctx
-        <span className="mini">
-          <i style={{ width: Math.min(100, pct || 0) + "%" }} />
-        </span>
+        <ContextRing
+          percent={pct}
+          estimated={!!usage?.estimated}
+          size={16}
+          stroke={2.2}
+        />
         <b>
           {pct != null
             ? (usage?.estimated ? "~" : "") + percentLabel(pct)
             : "—"}
         </b>
-      </span>
-      {pct >= 72 && canCompact && onCompact && (
+      </button>
+      <button
+        type="button"
+        className={`readoutBtn readoutTps${speed?.live ? " live" : ""}`}
+        title={
+          tpsText
+            ? `${tpsText} tok/s${speed?.ttftMs != null ? ` · TTFT ${speed.ttftMs}ms` : ""} — click for model tuner`
+            : "Live tok/s & model tuner — click to inspect or benchmark"
+        }
+        onClick={onOpenTuner}
+      >
+        {speed?.live && <i className="tpsDot" aria-hidden="true" />}
+        <b>{tpsText ? `${tpsText} tok/s` : "tuner"}</b>
+      </button>
+      {pct >= 80 && canCompact && onCompact && (
         <button
           type="button"
           className="chip"
@@ -302,7 +326,7 @@ export function Readout({
       </span>
     </div>
   );
-}
+});
 const left = (rows, re) => {
   const row = rows?.find((r) => re.test(r.group || ""));
   return row ? Math.max(0, Math.min(100, parseFloat(row.remaining))) : null;
@@ -1008,6 +1032,207 @@ const cliInfo = [
   ["agy", "Antigravity", "Gemini 4 and Claude 5.5 on your Google AI plan"],
   ["gemini", "Gemini CLI", "Only for Google Cloud accounts"],
 ];
+function Lectures({ host, busy, work, attach, close }) {
+  const [lectures, setLectures] = useState(null),
+    [needle, setNeedle] = useState("");
+  return (
+    <>
+      {host?.sun ? (
+        lectures ? (
+          <>
+            <input
+              className="field"
+              value={needle}
+              onChange={(e) => setNeedle(e.target.value)}
+              placeholder={`Find a course or date · ${lectures.length} lectures`}
+            />
+            <p>
+              Attach a cleaned transcript or build a local study brief. Nothing
+              is sent until you submit the message.
+            </p>
+            <div className="options picks tall">
+              {lectures
+                .filter((l) =>
+                  [l.title, l.course, l.time]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(needle.toLowerCase()),
+                )
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    title="Attach cleaned transcript"
+                    onClick={() =>
+                      work("lecture", async () => {
+                        const body = await api("host.lecture", { id: l.id });
+                        attach({
+                          name: l.title + ".md",
+                          body,
+                          source: "Sunflower",
+                        });
+                        close();
+                      })
+                    }
+                  >
+                    <GraduationCap />
+                    <span className="ellipsis">
+                      {l.title}
+                      <small className="ellipsis">
+                        {[l.course, l.time && relative(Date.parse(l.time))]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+            </div>
+          </>
+        ) : (
+          <button
+            className="secondary full"
+            onClick={() =>
+              work("lectures", async () =>
+                setLectures(await api("host.lectures")),
+              )
+            }
+          >
+            {busy === "lectures" ? (
+              <LoaderCircle className="spin" />
+            ) : (
+              <GraduationCap />
+            )}{" "}
+            Browse transcripts
+          </button>
+        )
+      ) : (
+        <p>No Sunflower transcripts found on this computer.</p>
+      )}
+    </>
+  );
+}
+function Updates({ host, busy, work }) {
+  const [feed, setFeed] = useState(""),
+    [patchSrc, setPatchSrc] = useState("");
+  const savedFeed = host?.update?.feed || "",
+    savedSource = host?.localPatch?.source || "";
+  useEffect(() => setFeed(savedFeed), [savedFeed]);
+  useEffect(() => setPatchSrc(savedSource), [savedSource]);
+  return (
+    <>
+      <div className="sectionLabel">
+        <Download /> Signed updates
+      </div>
+      <p>{host?.update?.status || "…"}</p>
+      <div className="row">
+        <input
+          className="field"
+          placeholder="HTTPS release folder (optional)"
+          value={feed}
+          onChange={(e) => setFeed(e.target.value)}
+        />
+        <button
+          className="secondary"
+          onClick={() =>
+            work("update", () =>
+              api("update.configure", {
+                feed,
+                auto: host?.update?.auto !== false,
+              }),
+            )
+          }
+        >
+          Save
+        </button>
+        <button
+          className="secondary"
+          onClick={() => work("update", () => api("update.check"))}
+        >
+          {busy === "update" ? (
+            <LoaderCircle className="spin" />
+          ) : (
+            <RefreshCw />
+          )}{" "}
+          Check
+        </button>
+      </div>
+      <div className="stat">
+        <span>Automatic updates</span>
+        <Toggle
+          label="Automatic updates"
+          value={host?.update?.auto !== false}
+          onChange={(auto) =>
+            work("update", () => api("update.configure", { feed, auto }))
+          }
+        />
+      </div>
+      <small>
+        Only releases signed by the embedded public key are accepted. Windows
+        applies verified updates on exit. With no URL, the app checks{" "}
+        {host?.update?.local || "the local update folder"}.
+      </small>
+      {host?.update?.ready && (
+        <button className="secondary full" onClick={() => api("update.reveal")}>
+          Show verified installer
+        </button>
+      )}
+      <div className="sectionLabel">
+        <RefreshCw /> Local runtime update
+      </div>
+      <p>{host?.localPatch?.status || "…"}</p>
+      <div className="row">
+        <input
+          className="field"
+          placeholder={
+            host?.localPatch?.detected ||
+            "Local pi-desktop folder (auto-detected from WSL)"
+          }
+          value={patchSrc}
+          onChange={(e) => setPatchSrc(e.target.value)}
+        />
+        <button
+          className="secondary"
+          onClick={() =>
+            work("patch", () =>
+              api("localPatch.configure", { source: patchSrc }),
+            )
+          }
+        >
+          Save
+        </button>
+        <button
+          className="secondary"
+          onClick={() => work("patch", () => api("localPatch.check"))}
+        >
+          {busy === "patch" ? <LoaderCircle className="spin" /> : <RefreshCw />}{" "}
+          Check
+        </button>
+      </div>
+      {host?.localPatch?.sample?.length > 0 && (
+        <small>
+          Changed: {host.localPatch.sample.join(", ")}
+          {host.localPatch.count > host.localPatch.sample.length
+            ? ` (+${host.localPatch.count - host.localPatch.sample.length} more)`
+            : ""}
+        </small>
+      )}
+      <button
+        className="secondary full"
+        disabled={!host?.localPatch?.ready || busy === "patch"}
+        onClick={() => work("patch", () => api("localPatchApply"))}
+      >
+        <RefreshCw /> Apply local runtime update &amp; restart
+        {host?.localPatch?.count
+          ? ` (${host.localPatch.count} file${host.localPatch.count === 1 ? "" : "s"})`
+          : ""}
+      </button>
+      <small>
+        Copies build/ and desktop/ into the installed Windows runtime with a
+        timestamped backup. Does not change the version number or replace signed
+        0.2.x releases.
+      </small>
+    </>
+  );
+}
 export function Connections({
   info,
   close,
@@ -1022,24 +1247,22 @@ export function Connections({
   toastMsg,
 }) {
   const [host, setHost] = useState(null),
-    [lectures, setLectures] = useState(null),
     [windows, setWindows] = useState(null),
     [wanted, setWanted] = useState(["drive"]),
     [busy, setBusy] = useState(""),
-    [feed, setFeed] = useState(""),
-    [needle, setNeedle] = useState(""),
     [error, setError] = useState("");
   const load = () =>
     api("host.info")
       .then((h) => {
         setHost(h);
-        setFeed(h.update?.feed || "");
       })
       .catch((e) => toastMsg(e.message));
   useEffect(() => {
     load();
     const off = window.desktop.listen(({ event, data }) => {
       if (event === "update") setHost((h) => h && { ...h, update: data });
+      if (event === "localPatch")
+        setHost((h) => h && { ...h, localPatch: data });
     });
     return off;
   }, []);
@@ -1272,76 +1495,7 @@ export function Connections({
         <div className="sectionLabel">
           <GraduationCap /> Sunflower lectures
         </div>
-        {host?.sun ? (
-          lectures ? (
-            <>
-              <input
-                className="field"
-                value={needle}
-                onChange={(e) => setNeedle(e.target.value)}
-                placeholder={`Find a course or date · ${lectures.length} lectures`}
-              />
-              <p>
-                Attach a cleaned transcript or build a local study brief.
-                Nothing is sent until you submit the message.
-              </p>
-              <div className="options picks tall">
-                {lectures
-                  .filter((l) =>
-                    [l.title, l.course, l.time]
-                      .join(" ")
-                      .toLowerCase()
-                      .includes(needle.toLowerCase()),
-                  )
-                  .map((l) => (
-                    <button
-                      key={l.id}
-                      title="Attach cleaned transcript"
-                      onClick={() =>
-                        work("lecture", async () => {
-                          const body = await api("host.lecture", { id: l.id });
-                          attach({
-                            name: l.title + ".md",
-                            body,
-                            source: "Sunflower",
-                          });
-                          close();
-                        })
-                      }
-                    >
-                      <GraduationCap />
-                      <span className="ellipsis">
-                        {l.title}
-                        <small className="ellipsis">
-                          {[l.course, l.time && relative(Date.parse(l.time))]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </small>
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            </>
-          ) : (
-            <button
-              className="secondary full"
-              onClick={() =>
-                work("lectures", async () =>
-                  setLectures(await api("host.lectures")),
-                )
-              }
-            >
-              {busy === "lectures" ? (
-                <LoaderCircle className="spin" />
-              ) : (
-                <GraduationCap />
-              )}{" "}
-              Browse transcripts
-            </button>
-          )
-        ) : (
-          <p>No Sunflower transcripts found on this computer.</p>
-        )}
+        <Lectures {...{ host, busy, work, attach, close }} />
         {host && Object.keys(host.apps).length > 0 && (
           <>
             <div className="sectionLabel">
@@ -1425,65 +1579,7 @@ export function Connections({
             </div>
           </>
         )}
-        <div className="sectionLabel">
-          <Download /> Signed updates
-        </div>
-        <p>{host?.update?.status || "…"}</p>
-        <div className="row">
-          <input
-            className="field"
-            placeholder="HTTPS release folder (optional)"
-            value={feed}
-            onChange={(e) => setFeed(e.target.value)}
-          />
-          <button
-            className="secondary"
-            onClick={() =>
-              work("update", () =>
-                api("update.configure", {
-                  feed,
-                  auto: host?.update?.auto !== false,
-                }),
-              )
-            }
-          >
-            Save
-          </button>
-          <button
-            className="secondary"
-            onClick={() => work("update", () => api("update.check"))}
-          >
-            {busy === "update" ? (
-              <LoaderCircle className="spin" />
-            ) : (
-              <RefreshCw />
-            )}{" "}
-            Check
-          </button>
-        </div>
-        <div className="stat">
-          <span>Automatic updates</span>
-          <Toggle
-            label="Automatic updates"
-            value={host?.update?.auto !== false}
-            onChange={(auto) =>
-              work("update", () => api("update.configure", { feed, auto }))
-            }
-          />
-        </div>
-        <small>
-          Only releases signed by the embedded public key are accepted. Windows
-          applies verified updates on exit. With no URL, the app checks{" "}
-          {host?.update?.local || "the local update folder"}.
-        </small>
-        {host?.update?.ready && (
-          <button
-            className="secondary full"
-            onClick={() => api("update.reveal")}
-          >
-            Show verified installer
-          </button>
-        )}
+        <Updates {...{ host, busy, work }} />
       </div>
       <footer className="modalFoot">
         {error ? (

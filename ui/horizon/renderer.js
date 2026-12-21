@@ -1,4 +1,5 @@
 import { createErg } from "./erg";
+import { getNoiseRG } from "./noise";
 import { fullscreen, tide, alpine } from "./sky";
 import { createReliefScene, hasReliefScene } from "./scenes";
 import {
@@ -81,7 +82,7 @@ export function createRenderer(canvas, scene) {
       if (loc.pan) gl.uniform2f(loc.pan, panX, panY);
       if (mode === "indexed")
         gl.drawElements(gl.TRIANGLES, indexCount, indexType, 0);
-      else if (mode === "points") gl.drawArrays(gl.POINTS, 0, 416);
+      else if (mode === "points") gl.drawArrays(gl.POINTS, 0, 220);
       else gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
   }
@@ -120,22 +121,16 @@ export function createRenderer(canvas, scene) {
     rh = 0;
   try {
     texture(gl.TEXTURE0, gl.REPEAT);
-    const noise = new Uint8Array(256 * 256);
-    let state = 888;
-    for (let i = 0; i < noise.length; i++) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      noise[i] = state >>> 24;
-    }
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
-      gl.R8,
+      gl.RG8,
       256,
       256,
       0,
-      gl.RED,
+      gl.RG,
       gl.UNSIGNED_BYTE,
-      noise,
+      getNoiseRG(888),
     );
     sky = pipeline(fullscreen, mountain ? alpine : tide);
     if (mountain) {
@@ -256,7 +251,7 @@ export function createRenderer(canvas, scene) {
     const lakeTop = Math.min(h, Math.ceil(horizon * h) + 2);
     const skyBot = Math.max(0, Math.floor(horizon * h) - 2);
 
-    // Pass 1: half-res, scissored, Early-Z terrain-first lake reflection into offscreen FBO.
+    // Pass 1: half-res, scissored Early-Z lake reflection refreshed every frame to stay locked to camera & aurora.
     gl.bindFramebuffer(gl.FRAMEBUFFER, reflFbo);
     gl.viewport(0, 0, rw, rh);
     gl.enable(gl.SCISSOR_TEST);
@@ -272,10 +267,12 @@ export function createRenderer(canvas, scene) {
     gl.depthMask(false);
     sky(-1, rw, rh);
 
-    // Pass 2: main framebuffer — Early-Z terrain first, then scissored sky, rippled lake & snowfall.
+    // Pass 2: main framebuffer — explicitly re-enable DEPTH_TEST (Pass 3 disables it), then terrain, sky & lake.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.CULL_FACE);
@@ -294,7 +291,7 @@ export function createRenderer(canvas, scene) {
     }
     gl.disable(gl.SCISSOR_TEST);
 
-    // Pass 3: 380 GPU-computed drifting snowfall particles (zero VBO upload)
+    // Pass 3: 184 snowfall particles + 36 rising cabin chimney smoke puffs (zero VBO upload)
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

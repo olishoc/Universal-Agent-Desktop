@@ -187,4 +187,19 @@ test("presetFor switches fast, balanced and deep cleanly per provider", () => {
     [nextTier("fast"), nextTier("balanced"), nextTier("deep")],
     ["balanced", "deep", "fast"],
   );
+  const with56 = [
+    {
+      key: "claude-code/claude-opus-5-6",
+      provider: "claude-code",
+      id: "claude-opus-5-6",
+      reasoning: true,
+      levels: ["low", "medium", "high"],
+    },
+    ...models,
+  ];
+  assert.deepEqual(presetFor(with56, "claude-code/haiku", "deep"), {
+    model: "claude-code/claude-opus-5-6",
+    level: "high",
+  });
+  assert.equal(currentTier(with56[0], "high"), "deep");
 });

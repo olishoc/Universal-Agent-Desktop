@@ -79,16 +79,14 @@ export function hasLocalGpuJob(jobs) {
 
 export function shouldFreezeScenery({
   still = false,
-  local = false,
   reducedMotion = false,
   paused = false,
   sleeping = false,
-  live = false,
+  live = true,
   focused = true,
 } = {}) {
   return !!(
     still ||
-    local ||
     reducedMotion ||
     paused ||
     sleeping ||
@@ -97,28 +95,39 @@ export function shouldFreezeScenery({
 }
 
 // Resolution & cadence targets for the WebGL2 Horizon canvas.
-// Always hold fluid frame pacing (30 fps Eco, 60 fps Fluid/Cinema) with zero focus/typing drops;
-// scale render resolution down behind translucent conversation sheets to stay light on the GPU.
+// Keep scenery always active and smooth while cutting GPU cost via bounded resolution,
+// balanced frame rates (24–30 fps default, 60 fps Cinema), and calm unfocused pacing.
 export function sceneryBudget({
   hero = false,
   cinema = false,
   quality = "auto",
   local = false,
+  focused = true,
   chatOpacity = 86,
 } = {}) {
-  if (local) return { maxPixels: 280000, fps: 0 };
+  if (local) return { maxPixels: 520000, fps: 15 };
+  let budget;
   if (!hero) {
     const translucent = Number(chatOpacity) < 75;
     if (quality === "eco")
-      return { maxPixels: translucent ? 220000 : 170000, fps: 30 };
-    if (quality === "high")
-      return { maxPixels: translucent ? 480000 : 340000, fps: 60 };
-    return { maxPixels: translucent ? 340000 : 240000, fps: 60 };
+      budget = { maxPixels: translucent ? 680000 : 480000, fps: 20 };
+    else if (quality === "high")
+      budget = { maxPixels: translucent ? 2073600 : 1600000, fps: 30 };
+    else budget = { maxPixels: translucent ? 1440000 : 921600, fps: 30 };
+  } else if (quality === "eco") {
+    budget = { maxPixels: 1440000, fps: 20 };
+  } else if (quality === "high") {
+    budget = cinema
+      ? { maxPixels: 4800000, fps: 60 }
+      : { maxPixels: 3686400, fps: 60 };
+  } else {
+    budget = { maxPixels: 2073600, fps: 30 };
   }
-  if (quality === "eco") return { maxPixels: 300000, fps: 30 };
-  if (quality === "high")
-    return cinema
-      ? { maxPixels: 1650000, fps: 60 }
-      : { maxPixels: 1150000, fps: 60 };
-  return { maxPixels: 620000, fps: 60 };
+  if (!focused && !cinema) {
+    return {
+      maxPixels: Math.round(budget.maxPixels * 0.7),
+      fps: Math.min(budget.fps, 20),
+    };
+  }
+  return budget;
 }

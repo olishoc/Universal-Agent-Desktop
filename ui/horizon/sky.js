@@ -72,7 +72,7 @@ vec3 sky(vec3 d, vec3 sun, bool clouds) {
   vec3 col = mix(hor, mid, smoothstep(-.02, .30, y));
   col = mix(col, zen, smoothstep(.22, .80, y));
   col += mix(vec3(.62,.29,.10), vec3(.32,.26,.18), daylight) * glow;
-  if (clouds) {
+  if (clouds && y > .012) {
     vec2 wind = d.xz / (y + .068) * vec2(1.06, 1.85);
     wind.x += time * .006;
     float warp = fbm(wind * .46);
@@ -190,12 +190,15 @@ void main() {
     vec3 r = reflect(d, n);
     r.y = abs(r.y);
     float nv = 1. - clamp(dot(-d, n), 0., 1.);
-    float f = .04 + .96 * (nv * nv * nv * sqrt(nv));
+    float nv2 = nv * nv;
+    float f = .04 + .96 * nv2 * nv2;
     vec3 deepDark = mix(vec3(.012,.068,.122), vec3(.062,.255,.295), smoothstep(-.18, .34, h));
     vec3 deepLight = mix(vec3(.12,.33,.40), vec3(.22,.48,.53), smoothstep(-.18, .34, h));
     vec3 deep = mix(deepDark, deepLight, daylight);
     // Backlit subsurface teal glow through wave crests
-    float sss = pow(max(dot(-d, sun), 0.), 4.) * smoothstep(.03, .22, h);
+    float sDot = max(dot(-d, sun), 0.);
+    float sDot2 = sDot * sDot;
+    float sss = sDot2 * sDot2 * smoothstep(.03, .22, h);
     deep += mix(vec3(.02,.24,.22), vec3(.08,.32,.30), daylight) * sss;
     col = mix(deep, sky(r, sun, false), f * mix(.86, .74, daylight));
     // Specular reflection + stochastic sparkling glitter
@@ -236,8 +239,8 @@ void main() {
 
   vec2 uv = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.)));
 
-  // Two jittered star layers (no visible grid alignment), fading smoothly in daylight
-  if (night > .05 && d.y > 0.) {
+  // Two jittered star layers (no visible grid alignment), fading smoothly in daylight & skipped in lake mirror
+  if (night > .05 && d.y > 0. && mirror > 0.) {
     float elev = smoothstep(0., .30, d.y) * night;
     for (int L = 0; L < 2; L++) {
       float sc = L == 0 ? 155. : 240.;
@@ -283,7 +286,7 @@ void main() {
   }
 
   // Rare irregular shooting star (only ~30% of 19s cycles)
-  if (night > .2) {
+  if (night > .2 && mirror > 0.) {
     float cyc = floor(time / 19.);
     float prob = noise2(vec2(cyc * 13.7, 4.2));
     if (prob > .68) {

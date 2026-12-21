@@ -1,4 +1,5 @@
 import Tasks from "./Tasks.jsx";
+import { TeamTelemetry } from "./team-telemetry.jsx";
 import { artifacts } from "./session-view.mjs";
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -27,7 +28,6 @@ import {
   Activity,
   Package,
   ListChecks,
-  Image as ImageIcon,
   FolderSearch,
 } from "lucide-react";
 import {
@@ -38,7 +38,6 @@ import {
   IconButton,
   pretty,
   baseName,
-  agentNames,
   Diff,
   number,
   relative,
@@ -169,14 +168,19 @@ export function diffFiles(text = "") {
   }
   return out;
 }
-// Latest markdown checklist the model wrote (- [ ] / - [x]), shown as a live plan.
+// Latest markdown checklist the model wrote (- [ ] / [>] / [!] / [x]), shown as a live plan.
 export function planItems(rows = []) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (r.role !== "assistant" || !r.body) continue;
-    const items = [...r.body.matchAll(/^\s*[-*]\s+\[([ xX])\]\s+(.+)$/gm)].map(
-      (m) => ({ done: m[1] !== " ", text: m[2].trim() }),
-    );
+    const items = [
+      ...r.body.matchAll(/^\s*[-*]\s+\[([ >xX!])\]\s+(.+)$/gm),
+    ].map((m) => ({
+      done: m[1] === "x" || m[1] === "X",
+      active: m[1] === ">",
+      blocked: m[1] === "!",
+      text: m[2].trim(),
+    }));
     if (items.length) return items;
   }
   return [];
@@ -186,7 +190,7 @@ const TABS = [
   ["Tasks", ListChecks],
   ["Artifacts", Package],
   ["Changes", GitCompare],
-  ["Agents", Users],
+  ["Team", Users],
   ["Memory", Brain],
 ];
 
@@ -210,8 +214,15 @@ export function Inspector({
   recalled,
   chooseFolder,
   orchestration,
-  setOrchestration,
+  crew,
+  openTeam,
   steps,
+  teamReports = [],
+  teamSwaps = [],
+  teamInterventions = [],
+  liveAgents = [],
+  runId = "",
+  activeSims = [],
 }) {
   const [git, setGit] = useState(null),
     [error, setError] = useState("");
@@ -368,7 +379,7 @@ export function Inspector({
                 </small>
               </div>
             </div>
-            <details className="runMetrics">
+            <details className="runMetrics" open>
               <summary>Context & usage</summary>
               <Usage usage={usage} totals={totals} model={model} />
             </details>
@@ -503,99 +514,41 @@ export function Inspector({
             </div>
           </>
         )}
-        {tab === "Agents" && (
+        {(tab === "Team" || tab === "Agents") && (
           <>
-            <div className="sectionLabel">Workers</div>
-            <p>
-              Enable for <b>{baseName(cwd)}</b>. With <b>Orchestrate</b>{" "}
-              switched on in the top bar, the lead model can delegate reviews
-              (Plan) or parallel implementations in separate Git worktrees
-              (Code) to CLI workers or your local multi-slot GPU model.
-            </p>
-            {Object.entries(agentNames).map(([key, name]) => {
-              const found = info.agents[key],
-                enabled = project.agents.includes(key);
-              const localName =
-                key === "local" && info.localWorkerModel
-                  ? info.localWorkerModel.split("/").pop()
-                  : "";
-              return (
-                <div key={key} className="agent">
-                  <div className={"vendor " + key}>
-                    {key === "claude" ? "✳" : key === "local" ? "⬡" : "✦"}
-                  </div>
-                  <div className="grow">
-                    <strong>{name}</strong>
-                    <small>
-                      {reviews[key] ||
-                        (!found
-                          ? key === "local"
-                            ? "No local model connected"
-                            : "CLI not found"
-                          : enabled
-                            ? key === "local"
-                              ? `Parallel GPU · ${localName || "ready"}`
-                              : "Available in " +
-                                (mode === "chat" ? "Plan & Code" : mode)
-                            : key === "local"
-                              ? `Detected · ${localName || "local"}`
-                              : "CLI detected")}
-                    </small>
-                  </div>
-                  <Toggle
-                    label={name}
-                    value={enabled}
-                    disabled={!found || busy}
-                    onChange={(v) =>
-                      update({
-                        agents: v
-                          ? [...project.agents, key]
-                          : project.agents.filter((a) => a !== key),
-                      })
-                    }
-                  />
-                </div>
-              );
-            })}
+            <TeamTelemetry
+              reports={teamReports}
+              swaps={teamSwaps}
+              interventions={teamInterventions}
+              liveAgents={liveAgents}
+              reviews={reviews}
+              crew={crew}
+              model={model}
+              orchestration={orchestration}
+              busy={busy}
+              cwd={cwd}
+              sessionId={taskContext?.id}
+              runId={runId}
+              activeSims={activeSims}
+              openTeam={openTeam}
+            />
             <button
               className="secondary full"
-              disabled={!project.agents.length || busy || model?.cli}
-              onClick={() => {
-                setOrchestration(true);
+              disabled={busy || !orchestration}
+              onClick={() =>
                 compose(
-                  project.agents.length === 1 && project.agents[0] === "local"
-                    ? "Use consult with agent='local' and 3 perspectives (e.g. architecture, correctness, performance) to run a parallel local review of the following. Compare findings and explain your recommendation.\n\n"
-                    : `Use consult with ${project.agents.length >= 2 ? "both reviewers in parallel" : project.agents[0]} to independently review the following. Compare the findings and explain your recommendation.\n\n`,
-                  "plan",
-                );
-              }}
-            >
-              <Users /> Draft team review <ArrowRight />
-            </button>
-            <button
-              className="secondary full parallel"
-              disabled={!project.agents.length || busy || model?.cli}
-              onClick={() => {
-                setOrchestration(true);
-                compose(
-                  project.agents.length === 1 && project.agents[0] === "local"
-                    ? "Use implement_parallel to assign 2-4 independent tasks to local workers in parallel Git worktrees. Start from committed HEAD. Inspect, verify, and merge their results.\n\nGoal: "
-                    : `Use implement_parallel to assign independent changes to ${project.agents.join(" and ")} in separate worktrees. Start from committed HEAD. Inspect and test their results and report the branch paths before integrating.\n\nGoal: `,
+                  "Implement independent changes in separate Git worktrees using the configured team. Inspect and verify before integrating.\n\nGoal: ",
                   "code",
-                );
-              }}
+                )
+              }
             >
               Draft parallel implementation <ArrowRight />
             </button>
-            {model?.cli && (
-              <small>Choose an SDK model as the lead to orchestrate.</small>
-            )}
             <WorktreeList cwd={cwd} busy={busy} chooseFolder={chooseFolder} />
             <div className="hint">
               <ShieldCheck />
-              Workers use their own sign-ins and quotas. To talk to Claude or
-              Gemini directly, pick them in the model menu instead. Sign in from
-              Connections.
+              Workers use their own sign-ins and quotas. Swap roles live while
+              simulations keep running.
             </div>
           </>
         )}
@@ -1212,8 +1165,8 @@ export function Settings({
                 <div className="sectionLabel">Live rendering</div>
                 <div className="row wrap">
                   {[
-                    ["eco", "Eco · 30 fps"],
-                    ["auto", "Fluid · 60 fps"],
+                    ["eco", "Eco · 20 fps"],
+                    ["auto", "Balanced · 30 fps"],
                     ["high", "Cinema · 60 fps"],
                   ].map(([quality, label]) => (
                     <button
@@ -1230,9 +1183,10 @@ export function Settings({
                   ))}
                 </div>
                 <p className="sceneHelp">
-                  Fluid frame pacing across welcome, conversations, and
-                  unfocused windows. Resolution adapts automatically; local GPU
-                  jobs and minimized windows pause rendering.
+                  Always-active ambient motion powered by pre-baked FBM shaders,
+                  bounded resolution, and vsync-aligned wakeups. Unfocused
+                  windows and local GPU jobs stay animated at calm, low-cost
+                  cadence; minimized windows and reduced motion pause.
                 </p>
                 <div className="sectionLabel">
                   Animation speed ·{" "}
@@ -1485,8 +1439,8 @@ export function Settings({
               <span>
                 Keep the background animating when unfocused
                 <small>
-                  Smooth frame rate even behind other windows with no focus
-                  flicker. Minimized windows still pause.
+                  On by default using calm low-cost cadence behind other
+                  windows. Minimized windows always pause.
                 </small>
               </span>
               <Toggle
@@ -1509,6 +1463,7 @@ export function Settings({
                     accent: "ember",
                     scene: "studio",
                     quality: "auto",
+                    live: true,
                     animSpeed: 1,
                     chatOpacity: 86,
                     bgBlur: 0,
@@ -1524,7 +1479,6 @@ export function Settings({
                     compactTools: true,
                     showMeta: true,
                     reduce: false,
-                    live: true,
                   })
                 }
               >

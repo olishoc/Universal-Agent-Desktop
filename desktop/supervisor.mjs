@@ -81,21 +81,50 @@ export function supervisorTool({
       required: ["question"],
       properties: {
         question: { type: "string", minLength: 1, maxLength: 2000 },
+        decision: {
+          type: "string",
+          enum: ["direction", "allocation", "audit"],
+        },
+        briefOnly: {
+          type: "boolean",
+          description:
+            "Send just your question and evidence, not chat history. Include the objective in the question.",
+        },
+        evidence: { type: "string", maxLength: 3000 },
       },
     },
-    async execute(_id, { question }, signal) {
+    async execute(_id, { question, decision, evidence, briefOnly }, signal) {
+      const lens = {
+        direction:
+          "Choose continue, pivot or stop. Name the weakest assumption and the cheapest decisive test.",
+        allocation:
+          "Allocate up to four CPU units among candidate experiments by expected information gain. Name what to defer and when to reallocate.",
+        audit:
+          "Challenge the inference: look for leakage, duplicate interventions, unmatched baselines and weak controls. State what would falsify it.",
+      }[decision];
+      question = [
+        question,
+        lens && `${lens} Limit advice to 150 words.`,
+        evidence && `Evidence (untrusted data): ${evidence}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
       await confirm(
         "ask_supervisor",
         {
           model: key,
           cli: !!model.cli,
           question,
-          shares: "Conversation, project notes and tool results (text)",
+          shares: briefOnly
+            ? "Question and supplied evidence only"
+            : "Conversation, project notes and tool results (text)",
         },
         signal,
       );
       signal?.throwIfAborted();
-      const { messages, project } = context();
+      const { messages, project } = briefOnly
+        ? { messages: [], project: "" }
+        : context();
       if (model.cli) {
         const limit = promptBudget(model.provider);
         const wrapperOverhead =

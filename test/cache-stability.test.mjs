@@ -123,3 +123,36 @@ test("stable projection keeps the cached prefix intact and bills far fewer uncac
     assert.ok(stable.uncached < raw.uncached * 0.6);
   }
 });
+
+test("preservePrefix avoids premature KV refold on large-window local models", () => {
+  const mk = (id, text) => ({
+    role: "toolResult",
+    toolCallId: id,
+    toolName: "read",
+    isError: false,
+    timestamp: Number(id.slice(1)),
+    content: [{ type: "text", text }],
+  });
+  const local = contextWindow(() => [], true, "local-262k", {
+    preservePrefix: true,
+  });
+  const cloud = contextWindow(() => [], true, "cloud-262k");
+  const msgs = [{ role: "user", content: "research", timestamp: 1 }];
+  // Seed ~140K chars of historical read results across 40 turns (~38K tokens, <15% of 262K).
+  for (let i = 1; i <= 40; i++) {
+    msgs.push(mk(`c${i}`, `chunk ${i}\n` + "line ".repeat(700)));
+    local.project(msgs, 262144, 0.95);
+    cloud.project(msgs, 262144, 0.95);
+  }
+  const localView = local.project(msgs, 262144, 0.95);
+  const cloudView = cloud.project(msgs, 262144, 0.95);
+  assert.equal(
+    localView.refolds,
+    0,
+    "large-window local model must not refold at ~45K/262K",
+  );
+  assert.ok(
+    cloudView.refolds >= 1,
+    "cloud lean mode still compacts history aggressively",
+  );
+});

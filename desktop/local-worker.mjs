@@ -5,7 +5,9 @@ import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { installAdaptive } from "./adaptive.mjs";
 import { shortcutTools } from "./shortcuts.mjs";
+import { explainStops } from "./memory-guard.mjs";
 
 const windows = process.platform === "win32";
 const LOCAL_URL =
@@ -28,7 +30,7 @@ export function isLocalModel(m) {
 
 // Choose the best local model for parallel subagent work.
 // If the lead model itself is already a local model, keep using it so we never unload/swap mid-run;
-// otherwise prefer multi-slot parallel models (swift/qwen4-team 4x48K -> swift/qwen4-local 4x24K -> others).
+// otherwise prefer multi-slot parallel models (Glimmer Team 4x96K -> Qwen Team -> others).
 export function pickLocalModel(available, leadKey = "") {
   if (!available?.size) return null;
   const lead = leadKey ? available.get(leadKey) : null;
@@ -42,7 +44,10 @@ export function pickLocalModel(available, leadKey = "") {
   return null;
 }
 
-function workerThinking(model, tier, lean) {
+export function workerThinking(model, tier, lean, thinking) {
+  if (model?.reasoning && thinking && thinking !== "auto") return thinking;
+  if (model?.reasoning && thinking === "auto")
+    return tier === "deep" ? "high" : tier === "fast" ? "low" : "medium";
   if (!model?.reasoning) return "off";
   const level = ["fast", "balanced", "deep"].includes(tier)
     ? tier
@@ -54,19 +59,22 @@ function workerThinking(model, tier, lean) {
   return "low";
 }
 
-function workerResources(pi, edit, lean, maxTokens) {
+function workerResources(pi, edit, lean, maxTokens, fastReadOnly = false) {
   const extensions = {
     extensions: [],
     errors: [],
     runtime: pi.createExtensionRuntime(),
   };
+  const sysPrompt = edit
+    ? "Parallel worker in an isolated dir/worktree. Edit files directly, verify syntax/tests quickly; never git commit/push/merge or touch files outside cwd."
+    : "Read-only code reviewer. Inspect only relevant files inside cwd; do not modify anything.";
   const parts = [
-    edit
-      ? "You are a parallel implementation worker in an isolated directory/worktree. Make concrete file edits directly, verify syntax/tests quickly, and never run git commit/push/merge or touch files outside your cwd."
-      : "You are an independent read-only code reviewer. Inspect only relevant files inside cwd and do not modify anything.",
+    fastReadOnly
+      ? "Speed (~20 tok/s): max 2 tool calls. Batch parallel reads, skip ls/find when paths are named, never wander unrelated files. Answer immediately once you have core evidence."
+      : "Speed: batch independent reads/searches in parallel, read whole files (<400 lines) in one call, skip ls/find when paths are named, combine edits to one file in one call, chain shell checks. Never re-read the same file or chase unrelated files; once you have the requested facts, answer immediately.",
     lean
-      ? "Be concise and direct. Keep code cleanly formatted with normal newlines/indentation. Return at most 6 short bullets: paths changed or inspected, findings/results, checks run, blockers."
-      : "Report exact file paths, changes or findings, verification performed, and any blockers.",
+      ? "Zero preamble. Bullet fragments only (max 4 short bullets: path, finding, check, blocker)."
+      : "Report exact paths, changes or findings, verification performed, and blockers.",
   ];
   if (edit && maxTokens && maxTokens <= 8192) {
     parts.push(
@@ -79,7 +87,7 @@ function workerResources(pi, edit, lean, maxTokens) {
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => undefined,
+    getSystemPrompt: () => sysPrompt,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => parts,
     getAppendSystemPromptSources: () => [],
@@ -103,10 +111,13 @@ function assistantText(msg) {
 export async function runLocalWorker({
   pi,
   runtime,
+  researchTools = [],
   model,
   task,
   cwd,
   signal,
+  thinking,
+  metrics,
   timeout = 180000,
   edit = false,
   lean = false,
@@ -128,7 +139,7 @@ export async function runLocalWorker({
       pi.createEditToolDefinition(realCwd),
       windows
         ? pi.createPowerShellToolDefinition(realCwd)
-        : pi.createBashToolDefinition(realCwd),
+        : explainStops(pi.createBashToolDefinition(realCwd)),
     );
   }
   const customTools = [
@@ -153,6 +164,7 @@ export async function runLocalWorker({
       },
     })),
     ...shortcutTools(realCwd, edit ? "code" : "plan"),
+    ...researchTools,
   ];
 
   const { session } = await pi.createAgentSession({
@@ -160,16 +172,36 @@ export async function runLocalWorker({
     sessionManager: pi.SessionManager.inMemory(realCwd),
     modelRuntime: runtime,
     model,
-    thinkingLevel: workerThinking(model, tier, lean),
+    thinkingLevel: workerThinking(model, tier, lean, thinking),
     settingsManager: pi.SettingsManager.inMemory({
       cacheWarming: "off",
       retry: { enabled: true, maxRetries: 1 },
     }),
-    resourceLoader: workerResources(pi, edit, lean, model.maxTokens),
+    resourceLoader: workerResources(
+      pi,
+      edit,
+      lean,
+      model.maxTokens,
+      !edit && tier === "fast",
+    ),
     tools: customTools.map((t) => t.name),
     customTools,
   });
 
+  if (metrics) metrics.level = session.thinkingLevel;
+  if (thinking === "auto")
+    installAdaptive(
+      session,
+      null,
+      true,
+      (step) => {
+        if (!metrics) return;
+        metrics.level = step.level;
+        (metrics.trace ??= []).push({ level: step.level, reason: step.reason });
+      },
+      0,
+      lean,
+    );
   let timedOut = false;
   let aborted = false;
   const onAbort = () => {
@@ -186,12 +218,29 @@ export async function runLocalWorker({
   let toolCount = 0;
   session.subscribe((e) => {
     if (e.type === "tool_execution_start") toolCount++;
-    if (e.type === "message_end" && e.message?.role === "assistant")
+    if (e.type === "message_end" && e.message?.role === "assistant") {
       lastAssistant = e.message;
+      const u = lastAssistant.usage;
+      if (metrics && u) {
+        metrics.turns = (metrics.turns || 0) + 1;
+        for (const k of [
+          "input",
+          "output",
+          "cacheRead",
+          "cacheWrite",
+          "reasoning",
+        ])
+          if (Number.isFinite(u[k])) metrics[k] = (metrics[k] || 0) + u[k];
+        if (u.cost?.total > 0)
+          metrics.cost = (metrics.cost || 0) + u.cost.total;
+      }
+    }
   });
 
   try {
+    signal?.throwIfAborted();
     await session.prompt(task, { expandPromptTemplates: false });
+    if (metrics) metrics.tools = toolCount;
     if (aborted) throw Error("Local worker cancelled");
     if (timedOut) throw Error("Local worker timed out");
     if (lastAssistant?.errorMessage) throw Error(lastAssistant.errorMessage);

@@ -9,6 +9,7 @@ import {
   readBoard,
 } from "./tasks.mjs";
 import { verdict } from "./supergoal.mjs";
+import { applyEvent } from "./job-events.mjs";
 import { routeEffort } from "./model-picker.mjs";
 import {
   MAX_QUEUED,
@@ -38,7 +39,7 @@ export function useJobs({
   const jobs = useRef(new Map()),
     view = useRef(null),
     frame = useRef(0);
-  const [, redraw] = useState(0);
+  const [tick, redraw] = useState(0);
   const refresh = () => redraw((v) => v + 1);
   const active = jobs.current.get(view.current);
   function paint() {
@@ -55,79 +56,7 @@ export function useJobs({
         if (!j) return;
         if (event === "message" && data.role === "assistant")
           j.syncTasks?.(data);
-        switch (event) {
-          case "inference":
-            j.inference = data;
-            j.status = "Thinking…";
-            break;
-          case "start":
-            j.inference = null;
-            j.session = data.id;
-            j.status = "Thinking…";
-            j.snapshot = { ...j.snapshot, recalled: data.recalled };
-            break;
-          case "message":
-            if (data.role === "assistant") {
-              j.stream = "";
-              j.snapshot = {
-                ...j.snapshot,
-                rows: j.snapshot.rows.filter((r) => !r.live),
-              };
-            }
-            if (data.role === "toolResult") {
-              const step = j.steps.find((s) => s.id === data.call);
-              if (step) step.error = data.failed;
-            }
-            j.snapshot = { ...j.snapshot, rows: [...j.snapshot.rows, data] };
-            break;
-          case "delta":
-            j.stream += data;
-            j.status = "Responding…";
-            break;
-          case "cliResult": {
-            const step = j.steps.find((s) => s.id === data.call);
-            if (step) step.error = data.failed;
-            j.snapshot = { ...j.snapshot, rows: [...j.snapshot.rows, data] };
-            break;
-          }
-          // CLI turns stream text and tools in one run: park the text said so far above the tool, as in a chat.
-          case "tool":
-            if (data.cli || j.stream.trim()) {
-              j.snapshot = {
-                ...j.snapshot,
-                rows: [
-                  ...j.snapshot.rows,
-                  {
-                    role: "assistant",
-                    id: "live:" + data.id,
-                    body: j.stream.trim(),
-                    live: true,
-                    calls: data.cli ? [data] : [],
-                  },
-                ],
-              };
-              j.stream = "";
-            }
-            j.steps.push(data);
-            j.tools = [...j.tools, data.id];
-            j.status = "Running " + data.name + "…";
-            break;
-          case "toolEnd": {
-            const step = j.steps.find((s) => s.id === data);
-            if (step) step.done = true;
-            j.tools = j.tools.filter((id) => id !== data);
-            j.status = j.tools.length ? "Running tools…" : "Thinking…";
-            break;
-          }
-          case "review":
-            j.reviews = { ...j.reviews, [data.name]: data.status };
-            break;
-          case "status":
-            j.status = data;
-            break;
-          default:
-            return;
-        }
+        if (!applyEvent(j, event, data)) return;
         if (view.current === runId || event !== "delta") paint();
       }),
     [],
@@ -211,6 +140,8 @@ export function useJobs({
         title: opts.id ? snapshot.title : opts.prompt.slice(0, 90),
       },
       stream: "",
+      speed: null,
+      speeds: [],
       status: opts.compact ? "Compacting…" : "Starting…",
       tools: [],
       reviews: {},
@@ -251,6 +182,16 @@ export function useJobs({
             }
           };
           result = await api("run", { ...routeEffort(job, models), runId });
+          if (tag && result && !result.error) {
+            j.simulation =
+              result.background || result.pendingSimulation || null;
+            j.simulations = Array.isArray(result.simulations)
+              ? result.simulations
+              : j.simulation
+                ? [j.simulation]
+                : [];
+            j.slotStats = result.slotStats || null;
+          }
           if (
             !tag &&
             result?.background &&
@@ -300,6 +241,7 @@ export function useJobs({
           j.started = Date.now();
           j.steps = [];
           j.reviews = {};
+          j.speed = null;
           j.nextModel = null;
           j.status = next.status;
           paint();
@@ -357,6 +299,9 @@ export function useJobs({
     }
     return {
       snapshot: j.snapshot,
+      simulation: j.simulation,
+      simulations: j.simulations,
+      slotStats: j.slotStats,
       cancelled: !!j.cancelled,
       failed: !!j.failed,
       error,
@@ -372,6 +317,7 @@ export function useJobs({
     api("stop", { runId: j.runId }).catch((e) => toastMsg(e.message));
   }
   return {
+    tick,
     all: [...jobs.current.values()],
     focus,
     lookup,

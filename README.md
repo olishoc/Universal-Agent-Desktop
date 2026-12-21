@@ -21,7 +21,7 @@ Use **Claude Code, Google Antigravity, ChatGPT and local models** in one desktop
 - **One thread, many models.** Switch between Pi SDK models (ChatGPT, API keys, local OpenAI-compatible servers) and subscription CLIs (Claude Code, Antigravity) mid-conversation. Tool calls, results and status look the same for every provider.
 - **Adaptive reasoning.** Choose **Auto**: reasoning effort is re-chosen before _every_ model request inside a task. High for planning, failures and loops, lower for mechanical steps such as running the check after an edit.
 - **Token economy.** Terse prose, compact worker reports, folding of old tool output into recoverable references (`recall_output`), version deltas for re-read files, cache-stable system prompts and 3-tier cold decay for very long sessions.
-- **Teams.** Orchestrate (reviews and parallel implementation in Git worktrees by Claude Code, Antigravity or parallel local workers) or Supervisor (a second model advises only when asked). Apply or release worktrees with one click.
+- **Teams.** Turn on **Ship** and an advisor, a researcher and parallel workers help the lead model; the arrow beside it picks each role's model. Or use Supervisor: a second model advises only when asked. Apply or release worktrees with one click.
 - **Goals.** `/goal` runs rounds until the model reports DONE. `/explore` keeps planning new work until you stop it.
 - **Workspace.** Terminal, built-in browser (full screen, screenshot to chat), PDF/DOCX/XLSX/PPTX/EPUB attachments, clipboard screenshots, image gallery, YouTube transcripts, local semantic memory, artifacts and per-file diffs in the side panel.
 
@@ -35,9 +35,9 @@ Use **Claude Code, Google Antigravity, ChatGPT and local models** in one desktop
 
 ## Supervisor
 
-In **Plan** or **Code**, choose a tool-capable Pi worker, click **Supervisor** beside **Orchestrate**, and select any different connected Pi or subscription CLI model (such as Claude Code or Antigravity). The modes are mutually exclusive. Click **Supervisor** again to switch advisors or turn it off.
+In **Plan** or **Code**, choose a tool-capable Pi worker, click **Supervisor** beside **Orchestrate**, and select any different connected Pi or subscription CLI model (such as Claude Code or Antigravity). Supervisor and Orchestrate can run together, including in Supergoal. See [Experiment teams](CREW.md). Click **Supervisor** again to switch advisors or turn it off.
 
-The worker calls `ask_supervisor` only when it needs guidance. Each call sends a bounded text snapshot of the active conversation, project instructions, notes, recalled memory, tool calls and results to the selected provider. This can include file contents. Images and private thinking are omitted. With approvals on, each call asks first. The supervisor runs in read-only advice mode and returns guidance to the worker, which stays responsible for changes. Normal provider usage charges or CLI plan quotas may apply.
+The worker calls `ask_supervisor` only when it needs guidance. Unless `briefOnly` is requested, each call sends a bounded text snapshot of the active conversation, project instructions, notes, recalled memory, tool calls and results to the selected provider. This can include file contents. Images and private thinking are omitted. With approvals on, each call asks first. The supervisor runs in read-only advice mode and returns guidance to the worker, which stays responsible for changes. Normal provider usage charges or CLI plan quotas may apply.
 
 ## Claude Code & Google Antigravity
 

@@ -88,6 +88,67 @@ test("reviewers get no ambient provider keys", () => {
   assert.equal(e.ANTHROPIC_API_KEY, undefined);
   assert.equal(e.GEMINI_API_KEY, undefined);
 });
+async function crewTurn({ f, c, call, opts, model, supervisor }) {
+  const crew = {
+    strategy: "council",
+    worker: model,
+    research: supervisor,
+    advisor: supervisor,
+    count: 2,
+  };
+  const start = f.requests.length;
+  const report = await call("run", {
+    ...opts,
+    mode: "plan",
+    orchestration: true,
+    crew,
+    supervisor,
+    autoSupervisor: true,
+    prompt: "Review the next research step.",
+  });
+  assert.deepEqual(
+    report.teamReports.map((r) => r.role),
+    ["researcher", "experimenter", "advisor", "supervisor"],
+  );
+  assert.ok(
+    report.teamReports.every((r) => r.ok),
+    JSON.stringify(report.teamReports),
+  );
+  assert.equal(f.requests.length - start, 5);
+  assert.match(JSON.stringify(f.requests.at(-1).messages), /Routes: worker=/);
+  assert.deepEqual(
+    (await call("load", { id: report.id })).teamReports,
+    report.teamReports,
+  );
+  c.allow(false);
+  const n = f.requests.length;
+  await assert.rejects(
+    call("run", {
+      ...opts,
+      mode: "plan",
+      orchestration: true,
+      crew,
+      ask: true,
+      prompt: "No access",
+    }),
+    /denied/,
+  );
+  assert.equal(f.requests.length, n);
+  c.allow(true);
+  let before = f.requests.length;
+  const recovered = await call("run", { ...opts, prompt: "silent test" });
+  assert.equal(
+    f.requests.length - before,
+    2,
+    JSON.stringify(recovered.rows.at(-1)),
+  );
+  assert.match(recovered.rows.at(-1).body, /Streaming/);
+  assert.equal(recovered.rows.filter((r) => r.role === "user").length, 1);
+  before = f.requests.length;
+  const exhausted = await call("run", { ...opts, prompt: "always silent" });
+  assert.equal(f.requests.length - before, 2);
+  assert.match(exhausted.rows.at(-1).error, /Output limit/);
+}
 test(
   "real SDK: local model, tool approvals, persistence, branches, consultants and cancellation",
   {
@@ -253,9 +314,15 @@ test(
       id: read.id,
       prompt: "ask_supervisor test",
     };
-    await assert.rejects(
-      call("run", { ...supervised, orchestration: true }),
-      /Supervisor requires/,
+    await call("run", {
+      ...supervised,
+      orchestration: true,
+      prompt: "combined team smoke test",
+    });
+    const teamTools = f.requests.at(-1).tools.map((t) => t.function.name);
+    assert.ok(
+      teamTools.includes("delegate_agent") &&
+        teamTools.includes("ask_supervisor"),
     );
     await assert.rejects(
       call("run", { ...supervised, supervisor: model }),
@@ -307,21 +374,7 @@ test(
         .length,
       2,
     );
-    {
-      let before = f.requests.length;
-      const recovered = await call("run", { ...opts, prompt: "silent test" });
-      assert.equal(
-        f.requests.length - before,
-        2,
-        JSON.stringify(recovered.rows.at(-1)),
-      );
-      assert.match(recovered.rows.at(-1).body, /Streaming/);
-      assert.equal(recovered.rows.filter((r) => r.role === "user").length, 1);
-      before = f.requests.length;
-      const exhausted = await call("run", { ...opts, prompt: "always silent" });
-      assert.equal(f.requests.length - before, 2);
-      assert.match(exhausted.rows.at(-1).error, /Output limit/);
-    }
+    await crewTurn({ f, c, call, opts, model, supervisor });
     const smart = {
       ...opts,
       mode: "plan",
