@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   grow,
   hash,
@@ -376,7 +383,14 @@ export function Placard({ project, sessions }) {
 }
 
 // The folio: a conversation opens on its own catalogue entry, kept current as it grows.
-export function Folio({ rows, id, cwd, number, title, project }) {
+export const Folio = memo(function Folio({
+  rows,
+  id,
+  cwd,
+  number,
+  title,
+  project,
+}) {
   const t = useMemo(
     () => tally(shapeFromRows(rows, { id, cwd })),
     [rows, id, cwd],
@@ -392,7 +406,7 @@ export function Folio({ rows, id, cwd, number, title, project }) {
       </span>
     </header>
   );
-}
+});
 
 // A turn's tool calls as a twig, in the same grammar as the trace, small enough to sit in a
 // line of type. `calls` are tool names; a trailing "!" marks a failed call.

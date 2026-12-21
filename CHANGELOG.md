@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.33
+
+Measured on a real profile with 276 sessions (254 MB), development build before and after:
+
+|                                                    | Before               | After  |
+| -------------------------------------------------- | -------------------- | ------ |
+| Launch to usable composer (after the first launch) | 6.8 s                | 0.6 s  |
+| Session list                                       | 4.2 s                | 0.05 s |
+| Engine load of a 33,000-entry session              | 6.8 s, all rows sent | 0.5 s  |
+| Keystroke in a long chat (median)                  | 108 ms               | 23 ms  |
+| Frame time while a reply streams (95th percentile) | 50 ms                | 21 ms  |
+
+- **A runaway command can no longer freeze the computer.** Under WSL one command could take half of the machine's memory while Windows was already nearly full, which locked up both. UAD now watches free memory on both sides and stops the agent command that is using it up, tells the agent why, and shows you a notice. Steady long runs and your own programs are left alone.
+- **Large sessions no longer freeze the window.** One endless turn could defeat the 80-entry limit and send tens of thousands of rows, even on hover. Limits now always hold, older entries load in pages, and engine messages are read in linear time.
+- **Less typing lag.** Typing and streaming redraw only what changed. The local-update check no longer blocks the window while WSL is busy.
+- **Ship remembers your choice** when you open another session. The arrow beside it opens the crew: one row per role, models grouped by provider, and a note when the advisor is the same model as the lead.
+- **Sidebar by day**, cleaner automatic titles, old smoke tests filed under Test sessions, and "failed" shown only for real failures, not for turns you stopped.
+- **Search puts matching titles first.** A match inside an old conversation can no longer jump ahead of the session you typed the name of.
+- **Attachments fold** into a file row instead of filling your message. Repeated errors are shown once.
+- **Guards for long runs.** Whole-disk searches, which cross into the Windows drive under WSL, are refused with a better suggestion. A command with a timeout of five minutes or more is pointed to `run_background` first.
+- Ending a goal also cancels its simulation when only one is running.
+- Old update backups are removed automatically; the newest two are kept.
+- Orchestration crew with live model swaps, a Team panel and pop-out windows. See [CREW.md](CREW.md).
+- Goals with up to four background simulation slots, checkpoints and wake-up on completion.
+- Model tuner with live tokens per second, AI-written session titles and a local runtime update button.
+
+## 0.2.32
+
+- Worktree changes are applied atomically and committed worker changes are kept; incomplete snapshots stop instead of losing work.
+- Stricter browser, sandbox and update checks. Windows paths, browser discovery and the Quality Lab runner work on Windows.
+- Managed background jobs that wake the chat, and automated checks on Windows and Linux.
+
 ## 0.2.31
 
 - Replaced the 5 flat 2D extra background shaders (Aurora, Nebula, Rain, Ember, Canopy) with 5 high-resolution 3D relief WebGL2 vistas baked with 2×2 supersampled raymarching and animated live with depth parallax, water/rain reflections, drifting mist, aurora, magma flow, and GPU particles: **Fjord**, **Orbit**, **Shrine**, **Caldera**, and **Karst** (with automatic migration from old scene names and real `.webp` preview plates in Settings).

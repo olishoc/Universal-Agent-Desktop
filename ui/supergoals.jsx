@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { Dialog, Toggle, api, pretty } from "./components";
 import {
+  checkpoint,
+  checkpointSummary,
+  parseCheckpoints,
+  overlapOutcome,
   verdict,
   plan,
   stopReason,
@@ -17,7 +21,6 @@ import {
   modelFor,
   describe,
   when,
-  MINUTE,
 } from "./supergoal.mjs";
 import { nextWakeDelay } from "./hibernate.mjs";
 
@@ -39,6 +42,171 @@ function restoreGoals(backend) {
   );
 }
 
+// What a finished round changes on its goal: outcome, next state, checkpoints and simulation slots.
+function afterRound(g, out, number, model, log) {
+  // A rejected launch can still carry the previous round’s snapshot. Never replay its verdict.
+  const raw = out?.cancelled
+    ? { kind: "stopped" }
+    : out?.error
+      ? { kind: LIMIT.test(out.error) ? "limit" : "error", note: out.error }
+      : verdict(out?.snapshot?.rows?.at(-1));
+  const lastBody = out?.snapshot?.rows?.at(-1)?.body;
+  const simulation =
+    out?.simulation === undefined ? g.simulation : out.simulation;
+  const simulations =
+    out?.simulations === undefined
+      ? out?.error
+        ? (g.simulations || []).filter(
+            (s) =>
+              s &&
+              !s.harvested &&
+              s.state !== "finished" &&
+              s.marker !== g.last?.marker,
+          )
+        : g.simulations || (simulation ? [simulation] : [])
+      : out.simulations;
+  const slotStats = out?.slotStats === undefined ? g.slotStats : out.slotStats;
+  const parsedCp = parseCheckpoints(lastBody);
+  const checkpoints = parsedCp.length ? parsedCp : g.checkpoints || [];
+  const progress = checkpoint(g, raw, lastBody);
+  const outcome = overlapOutcome(
+    progress.outcome,
+    simulations.length ? simulations : simulation,
+  );
+  const next = plan({ ...g, round: number }, outcome, Date.now());
+  const id = out?.snapshot?.id || g.id;
+  const cpMeta = checkpointSummary(checkpoints);
+  const cpTag = cpMeta.total
+    ? `${cpMeta.done}/${cpMeta.total} cp`
+    : `step ${number}`;
+  const fields = {
+    ...next,
+    trail: progress.trail,
+    stalls: progress.stalls,
+    simulation,
+    simulations,
+    slotStats,
+    checkpoints,
+    id,
+    cwd: out?.snapshot?.cwd || g.cwd,
+    last: outcome,
+    log: log(
+      g,
+      `${cpTag} · ${model.split("/").pop()} · ${outcome.kind}${outcome.note ? " — " + outcome.note : ""}`,
+    ),
+  };
+  // A successful round on the main model clears the fallback window.
+  if (outcome.kind !== "limit" && model === g.model) fields.primaryAt = null;
+  return fields;
+}
+// Controls for one goal, shared by the strip, the composer and the crew dialog.
+function goalActions({ live, save, patch, log, round }) {
+  return {
+    start(config) {
+      const goal = {
+        key: crypto.randomUUID(),
+        // A start time in the future waits like any other pause, with its own note.
+        state: config.resumeAt > Date.now() ? "sleeping" : "ready",
+        note: config.resumeAt > Date.now() ? "Scheduled start" : "",
+        wakeAt: config.resumeAt || Date.now(),
+        round: 0,
+        created: Date.now(),
+        northStar: config.northStar || config.goal,
+        log: [],
+        ...config,
+      };
+      save([
+        goal,
+        ...live.current.filter(
+          (g) => !(g.id && g.id === goal.id && !ACTIVE.has(g.state)),
+        ),
+      ]);
+      if (goal.state === "ready") round(goal);
+      return goal;
+    },
+    revise(id, goal) {
+      const g = live.current.find((x) => x.key === id);
+      if (g && goal.trim() && ["paused", "blocked"].includes(g.state))
+        patch(id, {
+          goal: goal.trim(),
+          last: null,
+          stalls: 0,
+          trail: [],
+          note: "Goal updated",
+          log: log(g, "Goal updated"),
+        });
+    },
+    swap(id, changes = {}) {
+      const g = live.current.find((x) => x.key === id);
+      if (!g) return;
+      const fields = {};
+      const notes = [];
+      if (changes.model && changes.model !== g.model) {
+        fields.model = changes.model;
+        notes.push(`captain→${changes.model.split("/").pop()}`);
+      }
+      if (changes.fallback !== undefined && changes.fallback !== g.fallback) {
+        fields.fallback = changes.fallback || null;
+        notes.push(
+          `fallback→${changes.fallback ? changes.fallback.split("/").pop() : "none"}`,
+        );
+      }
+      if (
+        changes.supervisor !== undefined &&
+        changes.supervisor !== g.supervisor
+      ) {
+        fields.supervisor = changes.supervisor || undefined;
+      }
+      if (changes.crew) {
+        fields.crew = { ...(g.crew || {}), ...changes.crew };
+        notes.push("crew updated");
+        api("updateCrew", { id: g.id, patch: changes.crew }).catch(() => {});
+      }
+      if (!Object.keys(fields).length) return;
+      patch(id, {
+        ...fields,
+        log: log(g, `Hot-swap (sims running): ${notes.join(", ")}`),
+      });
+    },
+    pause(id, stopRun) {
+      patch(id, { state: "paused", note: "Paused" });
+      stopRun?.();
+    },
+    resume(id) {
+      patch(id, {
+        state: "ready",
+        wakeAt: Date.now(),
+        errors: 0,
+        stalls: 0,
+        note: "",
+      });
+      const g = live.current.find((x) => x.key === id);
+      if (g) round(g);
+    },
+    // "Try now": skip a limit or wait and run the next round immediately.
+    now(id) {
+      patch(id, { wakeAt: Date.now() });
+      setTimeout(() => {
+        const g = live.current.find((x) => x.key === id);
+        if (g && ["ready", "sleeping", "limited"].includes(g.state)) round(g);
+      }, 50);
+    },
+    remove(id, stopRun) {
+      const goal = live.current.find((g) => g.key === id);
+      const markers = new Set(
+        [...(goal?.simulations || []), goal?.simulation]
+          .map((s) => s?.marker)
+          .concat(goal?.jobLog ? goal.last?.marker : null)
+          .filter(Boolean),
+      );
+      for (const marker of markers)
+        api("cancelBackground", { marker }).catch(() => {});
+      stopRun?.();
+      save(live.current.filter((g) => g.key !== id));
+    },
+  };
+}
+
 export function useSupergoals({ backend, ready, runRound, notify }) {
   const [goals, setGoals] = useState(() => restoreGoals(backend));
   const owner = useRef(backend);
@@ -57,51 +225,112 @@ export function useSupergoals({ backend, ready, runRound, notify }) {
   const log = (g, text) =>
     [{ at: Date.now(), text }, ...(g.log || [])].slice(0, 60);
 
-  // One filesystem notification per job. The ordinary deadline remains the
-  // fallback when WSL, a network volume or a restarted engine loses an event.
+  // Watch EVERY active simulation marker (up to 4 staggered slots) plus any manual ready marker.
+  // The moment ANY single slot completes, wake the session immediately so it harvests that result,
+  // consults advisor/workers, refills that freed slot, and keeps cycling while the others run.
+  const markersOf = (g) => {
+    const out = [];
+    const seen = new Set();
+    const simMarkers = [...(g.simulations || []), g.simulation]
+      .filter((s) => s?.marker && !s.harvested && s.state !== "finished")
+      .map((s) => s.marker);
+    for (const m of [...simMarkers, g.last?.marker]) {
+      if (m && !seen.has(m)) {
+        seen.add(m);
+        out.push(m);
+      }
+    }
+    return out;
+  };
+  // Instant zero-latency push wake from engine.mjs when a background slot completes (bypasses fs.watch lag).
   useEffect(() => {
-    if (!ready || owner.current !== backend) return;
-    const watches = goals.filter(
+    if (
+      !ready ||
+      owner.current !== backend ||
+      typeof window === "undefined" ||
+      !window.desktop?.listen
+    )
+      return;
+    return window.desktop.listen(({ event, data }) => {
+      if (event !== "slotDone" || !data?.marker) return;
+      const g = live.current.find(
+        (item) =>
+          (data.scopeKey && item.id === data.scopeKey) ||
+          markersOf(item).includes(data.marker),
+      );
+      if (!g || g.state !== "sleeping") return;
+      const label = data.label || data.log || data.marker;
+      const refill = data.refilled
+        ? ` · auto-refilled ${data.refilled} (${data.gapMs ?? 0}ms)`
+        : "";
+      patch(g.key, {
+        state: "ready",
+        wakeAt: Date.now(),
+        log: log(
+          g,
+          `Slot finished (${label}) ${data.ok ? "OK" : "FAIL"} ${(data.elapsedMs / 1000).toFixed(1)}s${refill}`,
+        ),
+      });
+    });
+  }, [backend, ready]);
+  const watchSig = goals
+    .filter(
       (g) =>
         g.state === "sleeping" &&
-        g.last?.marker &&
         g.cwd &&
-        g.wakeAt > Date.now(),
+        g.wakeAt > Date.now() &&
+        markersOf(g).length > 0,
+    )
+    .map((g) => `${g.key}:${g.wakeAt}:${g.cwd}:${markersOf(g).join(",")}`)
+    .join("|");
+  useEffect(() => {
+    if (!ready || owner.current !== backend || !watchSig) return;
+    const watches = live.current.filter(
+      (g) =>
+        g.state === "sleeping" &&
+        g.cwd &&
+        g.wakeAt > Date.now() &&
+        markersOf(g).length > 0,
     );
     let disposed = false;
-    const ids = watches.map((g) => {
-      const id = crypto.randomUUID();
-      api("watchReady", {
-        id,
-        cwd: g.cwd,
-        marker: g.last.marker,
-        until: g.wakeAt,
-      })
-        .then((found) => {
-          const current = live.current.find((item) => item.key === g.key);
-          if (
-            !found ||
-            disposed ||
-            current?.state !== "sleeping" ||
-            current.wakeAt !== g.wakeAt ||
-            current.last?.marker !== g.last.marker
-          )
-            return;
-          patch(g.key, {
-            state: "ready",
-            wakeAt: Date.now(),
-            log: log(current, "Completion signal received · verify job result"),
-          });
-        })
-        .catch(() => {});
-      return id;
-    });
+    const ids = [];
+    for (const g of watches) {
+      for (const marker of markersOf(g)) {
+        const id = crypto.randomUUID();
+        ids.push(id);
+        api("watchReady", { id, cwd: g.cwd, marker, until: g.wakeAt })
+          .then((found) => {
+            const current = live.current.find((item) => item.key === g.key);
+            if (
+              !found ||
+              disposed ||
+              current?.state !== "sleeping" ||
+              current.wakeAt !== g.wakeAt ||
+              !markersOf(current).includes(marker)
+            )
+              return;
+            const finishedSim = (current.simulations || []).find(
+              (s) => s?.marker === marker,
+            );
+            const label = finishedSim?.label || finishedSim?.log || marker;
+            patch(g.key, {
+              state: "ready",
+              wakeAt: Date.now(),
+              log: log(
+                current,
+                `Slot finished (${label}) · harvesting & cycling next`,
+              ),
+            });
+          })
+          .catch(() => {});
+      }
+    }
     return () => {
       disposed = true;
       for (const id of ids)
         api("watchReady", { id, cancel: true }).catch(() => {});
     };
-  }, [goals, backend, ready]);
+  }, [watchSig, backend, ready]);
 
   async function round(goal) {
     if (!ready || owner.current !== backend || running.current.has(goal.key))
@@ -153,39 +382,24 @@ export function useSupergoals({ backend, ready, runRound, notify }) {
       patch(g.key, {
         state: "sleeping",
         round: number - 1,
-        wakeAt: Date.now() + 2 * MINUTE,
+        wakeAt: Date.now() + 5000,
         note: "Waiting for a free slot",
       });
       return;
     }
-    // A rejected launch can still carry the previous round’s snapshot. Never replay its verdict.
-    const outcome = out?.cancelled
-      ? { kind: "stopped" }
-      : out?.error
-        ? { kind: LIMIT.test(out.error) ? "limit" : "error", note: out.error }
-        : verdict(out?.snapshot?.rows?.at(-1));
-    const next = plan({ ...g, round: number }, outcome, Date.now());
-    const id = out?.snapshot?.id || g.id;
-    const fields = {
-      ...next,
-      id,
-      cwd: out?.snapshot?.cwd || g.cwd,
-      last: outcome,
-      log: log(
-        g,
-        `Round ${number} · ${model.split("/").pop()} · ${outcome.kind}${outcome.note ? " — " + outcome.note : ""}`,
-      ),
-    };
-    // A successful round on the main model clears the fallback window.
-    if (outcome.kind !== "limit" && model === g.model) fields.primaryAt = null;
+    const fields = afterRound(g, out, number, model, log);
     patch(g.key, fields);
-    if (next.state === "done" || next.state === "blocked")
+    if (fields.state === "done" || fields.state === "blocked")
       notify(
-        next.state === "done" ? "Supergoal finished" : "Supergoal needs you",
-        next.note || g.goal.slice(0, 120),
+        fields.state === "done" ? "Supergoal finished" : "Supergoal needs you",
+        fields.note || g.goal.slice(0, 120),
       );
   }
 
+  const scheduleSig = goals
+    .filter((g) => ["ready", "sleeping", "limited"].includes(g.state))
+    .map((g) => `${g.key}:${g.state}:${g.wakeAt || 0}`)
+    .join("|");
   useEffect(() => {
     if (owner.current !== backend) {
       owner.current = backend;
@@ -220,7 +434,7 @@ export function useSupergoals({ backend, ready, runRound, notify }) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [backend, ready, goals]);
+  }, [backend, ready, scheduleSig]);
   const active = ready && goals.some((g) => ACTIVE.has(g.state));
   const anyRunning =
     ready && goals.some((g) => g.state === "running" || g.state === "ready");
@@ -229,64 +443,7 @@ export function useSupergoals({ backend, ready, runRound, notify }) {
     api("keepAwake", { on: active, unthrottle: anyRunning }).catch(() => {});
   }, [active, anyRunning]);
 
-  return {
-    goals,
-    start(config) {
-      const goal = {
-        key: crypto.randomUUID(),
-        // A start time in the future waits like any other pause, with its own note.
-        state: config.resumeAt > Date.now() ? "sleeping" : "ready",
-        note: config.resumeAt > Date.now() ? "Scheduled start" : "",
-        wakeAt: config.resumeAt || Date.now(),
-        round: 0,
-        created: Date.now(),
-        log: [],
-        ...config,
-      };
-      save([
-        goal,
-        ...live.current.filter(
-          (g) => !(g.id && g.id === goal.id && !ACTIVE.has(g.state)),
-        ),
-      ]);
-      if (goal.state === "ready") round(goal);
-      return goal;
-    },
-    revise(id, goal) {
-      const g = live.current.find((x) => x.key === id);
-      if (g && goal.trim() && ["paused", "blocked"].includes(g.state))
-        patch(id, {
-          goal: goal.trim(),
-          last: null,
-          note: "Goal updated",
-          log: log(g, "Goal updated"),
-        });
-    },
-    pause(id, stopRun) {
-      patch(id, { state: "paused", note: "Paused" });
-      stopRun?.();
-    },
-    resume(id) {
-      patch(id, { state: "ready", wakeAt: Date.now(), errors: 0, note: "" });
-      const g = live.current.find((x) => x.key === id);
-      if (g) round(g);
-    },
-    // "Try now": skip a limit or wait and run the next round immediately.
-    now(id) {
-      patch(id, { wakeAt: Date.now() });
-      setTimeout(() => {
-        const g = live.current.find((x) => x.key === id);
-        if (g && ["ready", "sleeping", "limited"].includes(g.state)) round(g);
-      }, 50);
-    },
-    remove(id, stopRun) {
-      const goal = live.current.find((g) => g.key === id);
-      if (goal?.jobLog)
-        api("cancelBackground", { marker: goal.last?.marker }).catch(() => {});
-      stopRun?.();
-      save(live.current.filter((g) => g.key !== id));
-    },
-  };
+  return { goals, ...goalActions({ live, save, patch, log, round }) };
 }
 
 export function SupergoalStrip({
@@ -294,199 +451,288 @@ export function SupergoalStrip({
   actions,
   open,
   stopRun,
+  onSwap,
   now,
   session,
   activeKey,
+  cwd,
 }) {
   const [details, setDetails] = useState(false);
   const [editing, setEditing] = useState(null);
+  // Strictly scoped to the current session — never superpose another session's supergoal here.
   const shown = goals.filter(
     (g) =>
-      g.state !== "done" ||
-      g.id === session ||
-      now - (g.startedAt || g.created) < 12 * 3600000,
+      (session && g.id === session) ||
+      (activeKey && g.key === activeKey) ||
+      (!session && !g.id && cwd && g.cwd === cwd && g.state !== "done"),
   );
   const primary =
     shown.find((g) => g.key === activeKey) ||
-    shown.find((g) => session && g.id === session) ||
+    shown.find((g) => g.state !== "done") ||
     shown[0];
-  if (!shown.length) return null;
+  if (!primary) return null;
+  const cp = checkpointSummary(primary.checkpoints);
+  const activeSims = (
+    Array.isArray(primary.simulations)
+      ? primary.simulations
+      : primary.simulation
+        ? [primary.simulation]
+        : []
+  ).filter((s) => s && !s.harvested && s.state !== "finished");
+  const simCount = activeSims.filter((s) => s.state !== "queued").length;
+  const queuedCount = activeSims.filter((s) => s.state === "queued").length;
+  const utilBadge =
+    primary.slotStats?.wallSec > 0 && primary.slotStats?.completed
+      ? ` · ${primary.slotStats.utilization}x`
+      : "";
   return (
     <div className="supergoals" aria-label="Supergoals">
       {details && (
-        <Dialog title="Supergoal history" close={() => setDetails(false)}>
+        <Dialog title="Session supergoal" close={() => setDetails(false)}>
           <div className="goalHistory">
-            {shown.map((g) => (
-              <section key={g.key}>
-                <strong>{g.goal}</strong>
-                <p>
-                  {describe(g, now)} · Round {g.round}
-                  {g.persistent && !g.maxRounds
-                    ? " · ∞ explorer"
-                    : ` of ${g.maxRounds}`}
-                  {g.persistent && g.maxRounds ? " · explorer" : ""} ·{" "}
-                  {(g.lastModel || g.model).split("/").pop()}
-                </p>
-                <div className="row">
-                  {g.id && (
+            {shown.map((g) => {
+              const gcp = checkpointSummary(g.checkpoints);
+              const gsims = Array.isArray(g.simulations)
+                ? g.simulations
+                : g.simulation
+                  ? [g.simulation]
+                  : [];
+              return (
+                <section key={g.key}>
+                  <strong>{g.goal}</strong>
+                  <p>
+                    {describe(g, now)} ·{" "}
+                    {gcp.total
+                      ? `${gcp.done}/${gcp.total} checkpoints`
+                      : `Step ${g.round}`}
+                    {g.persistent && !g.maxRounds
+                      ? " · ∞ explorer"
+                      : ` (limit ${g.maxRounds || 40})`}{" "}
+                    · {(g.lastModel || g.model).split("/").pop()}
+                  </p>
+                  {gcp.total > 0 && (
+                    <ul className="cpList">
+                      {g.checkpoints.map((c, i) => (
+                        <li key={i} className={"cp-" + c.state}>
+                          {c.state === "done"
+                            ? "[x]"
+                            : c.state === "active"
+                              ? "[>]"
+                              : c.state === "blocked"
+                                ? "[!]"
+                                : "[ ]"}{" "}
+                          {c.text}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {gsims.length > 0 && (
+                    <p>
+                      Sim pool (
+                      {
+                        gsims.filter(
+                          (s) =>
+                            !s.harvested &&
+                            s.state !== "queued" &&
+                            s.state !== "finished",
+                        ).length
+                      }
+                      /4 active,{" "}
+                      {gsims.filter((s) => s.state === "queued").length} queued
+                      {g.slotStats?.wallSec > 0
+                        ? ` · util ${g.slotStats.utilization}x, avg refill gap ${g.slotStats.avgGapMs}ms, ${g.slotStats.completed} done`
+                        : ""}
+                      ):{" "}
+                      {gsims
+                        .map(
+                          (s) =>
+                            `${s.label || s.log}${s.state ? ` [${s.state}]` : ""}`,
+                        )
+                        .join(", ")}
+                    </p>
+                  )}
+                  <div className="row">
+                    {ACTIVE.has(g.state) ? (
+                      <button
+                        className="secondary"
+                        onClick={() => actions.pause(g.key, () => stopRun(g))}
+                      >
+                        Pause
+                      </button>
+                    ) : (
+                      g.state !== "done" && (
+                        <>
+                          <button
+                            className="secondary"
+                            onClick={() =>
+                              setEditing({ key: g.key, text: g.goal })
+                            }
+                          >
+                            Edit goal
+                          </button>
+                          <button
+                            className="secondary"
+                            disabled={editing?.key === g.key}
+                            onClick={() => actions.resume(g.key)}
+                          >
+                            Resume
+                          </button>
+                        </>
+                      )
+                    )}
                     <button
                       className="secondary"
-                      onClick={() => {
-                        setDetails(false);
-                        open(g);
+                      onClick={() => actions.remove(g.key, () => stopRun(g))}
+                    >
+                      {g.state === "done" ? "Dismiss" : "End"}
+                    </button>
+                  </div>
+                  {editing?.key === g.key && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        actions.revise(g.key, editing.text);
+                        setEditing(null);
                       }}
                     >
-                      Open session
-                    </button>
+                      <textarea
+                        className="field"
+                        rows={4}
+                        aria-label="Updated goal"
+                        value={editing.text}
+                        maxLength={8000}
+                        onChange={(e) =>
+                          setEditing({ ...editing, text: e.target.value })
+                        }
+                      />
+                      <button
+                        className="primary"
+                        disabled={!editing.text.trim()}
+                      >
+                        Save goal
+                      </button>
+                    </form>
                   )}
-                  {ACTIVE.has(g.state) ? (
-                    <button
-                      className="secondary"
-                      onClick={() => actions.pause(g.key, () => stopRun(g))}
-                    >
-                      Pause
-                    </button>
-                  ) : (
-                    g.state !== "done" && (
-                      <>
-                        <button
-                          className="secondary"
-                          onClick={() =>
-                            setEditing({ key: g.key, text: g.goal })
-                          }
-                        >
-                          Edit goal
-                        </button>
-                        <button
-                          className="secondary"
-                          disabled={editing?.key === g.key}
-                          onClick={() => actions.resume(g.key)}
-                        >
-                          Resume
-                        </button>
-                      </>
-                    )
-                  )}
-                  <button
-                    className="secondary"
-                    onClick={() => actions.remove(g.key, () => stopRun(g))}
-                  >
-                    {g.state === "done" ? "Dismiss" : "End"}
-                  </button>
-                </div>
-                {editing?.key === g.key && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      actions.revise(g.key, editing.text);
-                      setEditing(null);
-                    }}
-                  >
-                    <textarea
-                      className="field"
-                      rows={4}
-                      aria-label="Updated goal"
-                      value={editing.text}
-                      maxLength={8000}
-                      onChange={(e) =>
-                        setEditing({ ...editing, text: e.target.value })
-                      }
-                    />
-                    <button className="primary" disabled={!editing.text.trim()}>
-                      Save goal
-                    </button>
-                  </form>
-                )}
-                {g.log?.map((entry, i) => (
-                  <p key={i}>
-                    <time>{new Date(entry.at).toLocaleTimeString()}</time>{" "}
-                    {entry.text}
-                  </p>
-                ))}
-              </section>
-            ))}
+                  {g.log?.map((entry, i) => (
+                    <p key={i}>
+                      <time>{new Date(entry.at).toLocaleTimeString()}</time>{" "}
+                      {entry.text}
+                    </p>
+                  ))}
+                </section>
+              );
+            })}
           </div>
         </Dialog>
       )}
-      {[primary].map((g) => (
-        <div key={g.key} className={"supergoal " + g.state} data-glass="10">
-          <Target size={15} className="glyph" />
-          <button
-            className="what"
-            title={`${g.goal}\n${describe(g, now)}`}
-            disabled={!g.id && g.state !== "running"}
-            onClick={() => open(g)}
-          >
-            <b>{g.goal.split("\n")[0].slice(0, 70)}</b>
-            <span>{describe(g, now)}</span>
-          </button>
-          <button
-            className="round"
-            aria-label="Supergoal history"
-            title="Round history and goal controls"
-            onClick={() => {
-              setEditing(null);
-              setDetails(true);
-            }}
-          >
-            R{g.round || 0}/
-            {g.persistent && !g.maxRounds ? "∞" : g.maxRounds || 40}
-            {shown.length > 1 ? ` · +${shown.length - 1}` : ""}
-          </button>
-          {["sleeping", "limited"].includes(g.state) && (
+      {[primary].map((g) => {
+        const wakeArmed =
+          ["sleeping", "limited"].includes(g.state) && g.wakeAt > now;
+        const wakeLabel = simCount
+          ? `${simCount}/4 sim slot${simCount > 1 ? "s" : ""} watched`
+          : g.last?.marker
+            ? "watching file + timer"
+            : "timer armed";
+        const badge = cp.total
+          ? `CP ${cp.done}/${cp.total}`
+          : `S${g.round || 0}/${g.persistent && !g.maxRounds ? "∞" : g.maxRounds || 40}`;
+        return (
+          <div key={g.key} className={"supergoal " + g.state} data-glass="10">
+            <Target size={15} className="glyph" />
             <button
-              className="chip"
-              title="Run the next round now"
-              onClick={() => actions.now(g.key)}
-            >
-              Try now
-            </button>
-          )}
-          {ACTIVE.has(g.state) ? (
-            <button
-              className="icon"
-              title="Pause"
-              aria-label="Pause supergoal"
-              onClick={() => actions.pause(g.key, () => stopRun(g))}
-            >
-              <Pause size={14} />
-            </button>
-          ) : g.state !== "done" ? (
-            <button
-              className="icon"
-              title="Resume"
-              aria-label="Resume supergoal"
-              onClick={() => actions.resume(g.key)}
-            >
-              <Play size={14} />
-            </button>
-          ) : null}
-          {(g.id || g.state === "running") && (
-            <button
-              className="icon"
-              title="Open session"
-              aria-label="Open session"
+              className="what"
+              title={`${g.goal}\n${describe(g, now)}${wakeArmed ? `\nWake: ${wakeLabel}` : ""}\nCycle ${g.round || 0}`}
+              disabled={!g.id && g.state !== "running"}
               onClick={() => open(g)}
             >
-              <ArrowUpRight size={14} />
+              <b>{g.goal.split("\n")[0].slice(0, 70)}</b>
+              <span>
+                {describe(g, now)}
+                {wakeArmed ? ` · ${wakeLabel}` : ""}
+              </span>
             </button>
-          )}
-          <button
-            className="icon"
-            title="End and remove"
-            aria-label="End supergoal"
-            onClick={() => actions.remove(g.key, () => stopRun(g))}
-          >
-            <Square size={13} />
-          </button>
-        </div>
-      ))}
+            <button
+              className="round"
+              aria-label="Supergoal checkpoints"
+              title="Checkpoints, active simulation slots, and goal controls"
+              onClick={() => {
+                setEditing(null);
+                setDetails(true);
+              }}
+            >
+              {badge}
+              {simCount || queuedCount
+                ? ` · ${simCount}/4${queuedCount ? `+${queuedCount}q` : ""}`
+                : ""}
+              {utilBadge}
+            </button>
+            {onSwap && primary.orchestration && (
+              <button
+                className="chip"
+                title="Hot-swap Captain, worker, researcher, advisor or King live without stopping simulations"
+                onClick={() => onSwap(primary)}
+              >
+                Swap
+              </button>
+            )}
+            {["sleeping", "limited"].includes(g.state) && (
+              <button
+                className="chip"
+                title="Advance the next checkpoint now"
+                onClick={() => actions.now(g.key)}
+              >
+                Wake now
+              </button>
+            )}
+            {ACTIVE.has(g.state) ? (
+              <button
+                className="icon"
+                title="Pause"
+                aria-label="Pause supergoal"
+                onClick={() => actions.pause(g.key, () => stopRun(g))}
+              >
+                <Pause size={14} />
+              </button>
+            ) : g.state !== "done" ? (
+              <button
+                className="icon"
+                title="Resume"
+                aria-label="Resume supergoal"
+                onClick={() => actions.resume(g.key)}
+              >
+                <Play size={14} />
+              </button>
+            ) : null}
+            {(g.id || g.state === "running") && (
+              <button
+                className="icon"
+                title="Open session"
+                aria-label="Open session"
+                onClick={() => open(g)}
+              >
+                <ArrowUpRight size={14} />
+              </button>
+            )}
+            <button
+              className="icon"
+              title="End and remove"
+              aria-label="End supergoal"
+              onClick={() => actions.remove(g.key, () => stopRun(g))}
+            >
+              <Square size={13} />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 const levelsOf = (m) => (m?.reasoning ? ["auto", ...m.levels] : []);
+import { CrewFields } from "./crew";
 export function SupergoalDialog({
+  crew,
+  autoSupervisor,
   initial,
   initialPersistent = false,
   models,
@@ -494,6 +740,7 @@ export function SupergoalDialog({
   effort,
   supervisor,
   occupied,
+  folderGoal,
   orchestration,
   agents,
   ask,
@@ -503,6 +750,7 @@ export function SupergoalDialog({
   start,
 }) {
   const [here, setHere] = useState(!!session && !occupied);
+  const [allowDuplicate, setAllowDuplicate] = useState(false);
   const primary = models.filter((m) => !m.cli);
   const clis = models.filter((m) => m.cli);
   const [goal, setGoal] = useState(initial || "");
@@ -522,7 +770,22 @@ export function SupergoalDialog({
   const [pause, setPause] = useState(0);
   const [retry, setRetry] = useState(20);
   const [maxRounds, setMaxRounds] = useState(initialPersistent ? 0 : 40);
-  const [orch, setOrch] = useState(!!orchestration && agents.length > 0);
+  const [orch, setOrch] = useState(!!orchestration);
+  const [routes, setRoutes] = useState(crew);
+  const soloTeamPair = {
+    "swift/muse-glimmer": "swift/muse-glimmer-team",
+    "swift/qwen4-local": "swift/qwen4-team",
+    "swift/qwen4-gufo": "swift/qwen4-team",
+  };
+  const teamTarget =
+    orch &&
+    soloTeamPair[model] &&
+    [routes?.worker, routes?.research, routes?.advisor].includes(
+      soloTeamPair[model],
+    ) &&
+    models.some((m) => m.key === soloTeamPair[model])
+      ? soloTeamPair[model]
+      : "";
   const [error, setError] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const resumeTime = when(resumeAt),
@@ -572,9 +835,11 @@ export function SupergoalDialog({
               persistent && Number(maxRounds) === 0
                 ? 0
                 : Number(maxRounds) || 40,
-            orchestration: orch && !chosen.cli,
+            orchestration: orch,
+            crew: orch ? routes : undefined,
+            autoSupervisor,
             supervisor:
-              !orch && !chosen.cli && supervisor !== model
+              (!chosen.cli || autoSupervisor) && supervisor !== model
                 ? supervisor
                 : undefined,
             mode: "code",
@@ -587,8 +852,10 @@ export function SupergoalDialog({
           {persistent
             ? "Persistent Explorer · Never stops on DONE — keeps inventing new plans, visual/vision checks and experiments until paused, stopped, or stop time."
             : "Normal Goal · Code mode. Stops when verified DONE, blocked, or at the round limit."}
-          {supervisor && !orch && !chosen?.cli && supervisor !== model
-            ? ` Supervisor: ${supervisor.split("/").pop()}.`
+          {supervisor &&
+          (!chosen?.cli || autoSupervisor) &&
+          supervisor !== model
+            ? ` Supervisor: ${supervisor.split("/").pop()} (${autoSupervisor ? "every round" : "on demand"}).`
             : ""}
         </p>
         <div className="roundPresets" role="group" aria-label="Goal mode">
@@ -685,6 +952,27 @@ export function SupergoalDialog({
             </button>
           ))}
         </div>
+        {teamTarget && (
+          <p className="hint" role="alert">
+            <span>
+              Solo <code>{model.split("/").pop()}</code> cannot run alongside
+              Team workers (<code>{teamTarget.split("/").pop()}</code>) on the
+              local server.
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setModel(teamTarget);
+                const lv = levelsOf(models.find((m) => m.key === teamTarget));
+                if (lv.length && !lv.includes(level))
+                  setLevel(lv.includes("medium") ? "medium" : lv[0]);
+              }}
+            >
+              Switch lead to Team
+            </button>
+          </p>
+        )}
         <details
           className="schedule"
           open={scheduleOpen}
@@ -776,29 +1064,39 @@ export function SupergoalDialog({
             </label>
           </div>
         </details>
-        {agents.length > 0 && !chosen?.cli && (
-          <div className="stat">
-            <span>
-              Delegate to parallel workers
-              {agents.length ? " (" + agents.join(", ") + ")" : ""}
-              <small>
-                {agents.length
-                  ? "Uses those CLIs' own quotas. Without Git, each worker owns one subfolder."
-                  : "Enable Claude Code or Gemini in Agents first."}
-              </small>
-            </span>
-            <Toggle
-              label="Parallel workers"
-              value={orch && !chosen?.cli}
-              disabled={!agents.length || chosen?.cli}
-              onChange={setOrch}
-            />
-          </div>
+        <div className="stat">
+          <span>
+            Orchestrate · workers &amp; experiment lab
+            <small>
+              Workers use provider quotas. Only lab Python runs are isolated (4
+              CPUs, 4 GiB total). CLI leads require shell access.
+            </small>
+          </span>
+          <Toggle label="Parallel workers" value={orch} onChange={setOrch} />
+        </div>
+        {orch && (
+          <CrewFields models={models} value={routes} change={setRoutes} />
         )}
         {occupied && (
-          <small>
-            This session already has a goal. Starting in a new session.
-          </small>
+          <div className="warning">
+            This session already has an active supergoal. End or pause it first
+            — or toggle below to deliberately open a separate session.
+            <div className="stat">
+              <span>Start a separate session instead</span>
+              <Toggle
+                label="Start a separate session"
+                value={allowDuplicate}
+                onChange={setAllowDuplicate}
+              />
+            </div>
+          </div>
+        )}
+        {!occupied && folderGoal && (
+          <p className="warning">
+            Another session already has an active supergoal in{" "}
+            <code>{cwd}</code> ({folderGoal.goal.split("\n")[0].slice(0, 60)}).
+            Running two writers on the same folder can collide.
+          </p>
         )}
         {session && !occupied && (
           <div className="stat">
@@ -837,7 +1135,10 @@ export function SupergoalDialog({
           <button type="button" className="secondary" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={!goal.trim()}>
+          <button
+            className="primary"
+            disabled={!goal.trim() || (occupied && !allowDuplicate)}
+          >
             <Target size={14} /> Start supergoal
           </button>
         </footer>

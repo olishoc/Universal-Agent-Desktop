@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   runTurn,
   closeWarmCli,
@@ -144,5 +145,87 @@ rl.on("line", (line) => {
       3,
       `Expected 3 spawns for 5 turns, got ${lines.length}`,
     );
+  },
+);
+
+test(
+  "warm CLI pool preserves current AsyncLocalStorage runId for live tool and delta events",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const home = await mkdtemp(join(tmpdir(), "uad-warm-als-"));
+    const oldHome = process.env.HOME;
+    process.env.HOME = home;
+    setWarmIdleMs(60000);
+    t.after(async () => {
+      closeWarmCli(undefined, true);
+      setWarmIdleMs(5 * 60000);
+      process.env.HOME = oldHome;
+      await rm(home, { recursive: true, force: true });
+    });
+    const bin = join(home, ".local/bin");
+    await mkdir(bin, { recursive: true });
+    const script = `#!/usr/bin/env node
+const rl = require("node:readline").createInterface({ input: process.stdin });
+let n = 0;
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  n++;
+  const cid = "c-" + process.pid;
+  console.log(JSON.stringify({ event: "init", conversation_id: cid }));
+  console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: cid, step_index: n * 10, step_type: "tool", tool_name: "read_file", tool_info: { parameters: { Path: "/tmp/a" } }, state: "ACTIVE" } }));
+  console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: cid, step_index: n * 10, step_type: "tool", tool_name: "read_file", tool_info: { output: "ok" }, state: "DONE" } }));
+  console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: cid, step_index: n * 10 + 1, step_type: "agent_response", text_delta: "reply-" + n, state: "DONE" } }));
+  console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", conversation_id: cid, response: "reply-" + n, usage: { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0 } } }));
+});
+`;
+    await writeFile(join(bin, "agy"), script, { mode: 0o755 });
+
+    const als = new AsyncLocalStorage();
+    const seen = [];
+    const on = (type, data) =>
+      seen.push({ runId: als.getStore()?.runId, type, data });
+
+    const t1 = await als.run({ runId: "TURN-1" }, () =>
+      runTurn({
+        provider: "antigravity",
+        id: "gemini-helium-high",
+        level: "off",
+        mode: "code",
+        cwd: home,
+        prompt: "one",
+        system: "s",
+        lean: true,
+        sessionKey: "als-sess",
+        on,
+      }),
+    );
+    assert.equal(t1.warm, false);
+    const t2 = await als.run({ runId: "TURN-2" }, () =>
+      runTurn({
+        provider: "antigravity",
+        id: "gemini-helium-high",
+        level: "off",
+        mode: "code",
+        cwd: home,
+        prompt: "two",
+        system: "",
+        conversation: t1.conversation,
+        lean: true,
+        sessionKey: "als-sess",
+        on,
+      }),
+    );
+    assert.equal(t2.warm, true);
+
+    for (const type of ["tool", "cliResult", "toolEnd", "delta"]) {
+      const t1Ev = seen.filter((e) => e.runId === "TURN-1" && e.type === type);
+      const t2Ev = seen.filter((e) => e.runId === "TURN-2" && e.type === type);
+      assert.equal(t1Ev.length, 1, `expected 1 ${type} event for TURN-1`);
+      assert.equal(
+        t2Ev.length,
+        1,
+        `expected 1 ${type} event for TURN-2 (got stale runId?)`,
+      );
+    }
   },
 );

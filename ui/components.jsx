@@ -7,6 +7,8 @@ import {
   Fragment,
 } from "react";
 import { turns, elapsed } from "./session-view.mjs";
+import { tailStart } from "../desktop/tail.mjs";
+import { rankChoices, splitAttachments } from "./session-groups.mjs";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import {
@@ -27,6 +29,7 @@ import {
   NotebookPen,
   FolderOpen,
   Globe,
+  Paperclip,
 } from "lucide-react";
 import "./github-links.css";
 export const api = window.desktop.call;
@@ -826,7 +829,7 @@ export function Diff({ text }) {
 function Tool({ call, result, running }) {
   const name = call?.name || result?.name;
   const kind = toolKind(name, result?.failed);
-  let hint = "";
+  let hint = call?.hint || "";
   try {
     const a = JSON.parse(call.args);
     hint =
@@ -841,7 +844,7 @@ function Tool({ call, result, running }) {
       a.agent ||
       a.pattern ||
       a.description ||
-      "";
+      hint;
   } catch {}
   return (
     <details
@@ -940,27 +943,81 @@ function Activity({ turn }) {
     </details>
   );
 }
-export const Transcript = memo(function Transcript({
+const FOUND = 200;
+function Attached({ files }) {
+  return files.map((f, i) => (
+    <details className="attached" key={i}>
+      <summary>
+        <Paperclip size={12} /> <span className="ellipsis">{f.name}</span>{" "}
+        <small>{number(f.content.length)} characters</small>
+      </summary>
+      <pre>{f.content}</pre>
+    </details>
+  ));
+}
+function Sent({ text }) {
+  const { body, files } = splitAttachments(text);
+  return (
+    <>
+      <UserText text={body} />
+      {files.length > 0 && <Attached files={files} />}
+    </>
+  );
+}
+// Finished rows and the reply being written are separate, so a streamed token redraws one message.
+export function Transcript({ stream, status, live, after, ...history }) {
+  return (
+    <>
+      <Rows {...history} />
+      {stream && (
+        <article
+          className="assistant live"
+          data-vendor={vendor(live?.provider)}
+          data-lamp="work"
+        >
+          <div className="byline">
+            <span className={"spark " + (live?.provider || "")} />
+            {speaker(live?.provider)} <span>{live?.id}</span>
+          </div>
+          <Rich text={stream} />
+        </article>
+      )}
+      {history.busy && (
+        <div className="busy" data-lamp="work">
+          {status || "Working…"}
+        </div>
+      )}
+      {!history.busy && after}
+    </>
+  );
+}
+const Rows = memo(function Rows({
   rows,
   totalRows,
   onLoadMore,
-  stream,
   busy,
   fork,
   note,
   find,
-  status,
   tools,
-  live,
-  after,
   recalled,
   compactTools = true,
 }) {
   const [limit, expand] = useState(80);
   const groups = turns(rows, busy);
-  let start = find ? 0 : Math.max(0, rows.length - limit);
-  while (start > 0 && rows[start].role !== "user") start--;
+  const start = find ? 0 : tailStart(rows, limit);
   const visible = rows.slice(start);
+  const needle = find?.toLowerCase();
+  let matches = null;
+  if (needle) {
+    const hits = visible.filter((row) =>
+      `${row.body} ${row.calls?.map((c) => c.name + " " + c.args + " " + groups.get(row).results.get(c.id)?.body)}`
+        .toLowerCase()
+        .includes(needle),
+    );
+    matches = new Set(hits.slice(-FOUND));
+    matches.total = hits.length;
+  }
   const hidden = Math.max(0, (totalRows || rows.length) - visible.length);
   const toolIds = new Set(
     visible.flatMap((r) => r.calls || []).map((c) => c.id),
@@ -969,17 +1026,28 @@ export const Transcript = memo(function Transcript({
   let previous = "";
   return (
     <>
-      {hidden > 0 && (
-        <button
-          className="secondary full"
-          onClick={() =>
-            visible.length === rows.length && onLoadMore
-              ? onLoadMore()
-              : expand((n) => n + 120)
-          }
-        >
-          Show older messages · {hidden} entries
-        </button>
+      {hidden > 0 &&
+        (visible.length < rows.length || onLoadMore ? (
+          <button
+            className="secondary full"
+            onClick={() => {
+              if (visible.length === rows.length) onLoadMore();
+              expand((n) => n + 160);
+            }}
+          >
+            Show older messages · {number(hidden)} entries
+          </button>
+        ) : (
+          <p className="olderNote">
+            {number(hidden)} earlier entries · available when this turn ends
+          </p>
+        ))}
+      {matches && (
+        <p className="olderNote" role="status">
+          {matches.total
+            ? `${number(matches.total)} matching ${matches.total === 1 ? "entry" : "entries"}${matches.total > FOUND ? ` · newest ${FOUND} shown` : ""}`
+            : "No matches in this conversation"}
+        </p>
       )}
       {visible.map((row) => {
         const user = row.role === "user";
@@ -1009,13 +1077,7 @@ export const Transcript = memo(function Transcript({
                   : -1,
               )
             : -1;
-        if (
-          find &&
-          !`${row.body} ${row.calls?.map((c) => c.name + " " + c.args + " " + turn.results.get(c.id)?.body)}`
-            .toLowerCase()
-            .includes(find.toLowerCase())
-        )
-          return null;
+        if (matches && !matches.has(row)) return null;
         if (row.role === "toolResult")
           return toolIds.has(row.call) ? null : (
             <Tool key={row.id} result={row} />
@@ -1064,7 +1126,7 @@ export const Transcript = memo(function Transcript({
                       </details>
                     </>
                   ) : (
-                    <UserText text={row.body} />
+                    <Sent text={row.body} />
                   )}
                   {row.images > 0 && !row.pictures?.length && (
                     <small>{row.images} image attachment(s)</small>
@@ -1121,7 +1183,9 @@ export const Transcript = memo(function Transcript({
                     running={tools.includes(c.id)}
                   />
                 ))}
-              {row.error && <p className="warning">{row.error}</p>}
+              {row.error && row.error.trim() !== row.body?.trim() && (
+                <p className="warning">{row.error}</p>
+              )}
               {(row.body || row.error) && (
                 <div className="actions">
                   <CopyButton value={row.body} />
@@ -1155,25 +1219,6 @@ export const Transcript = memo(function Transcript({
           </Fragment>
         );
       })}
-      {stream && (
-        <article
-          className="assistant live"
-          data-vendor={vendor(live?.provider)}
-          data-lamp="work"
-        >
-          <div className="byline">
-            <span className={"spark " + (live?.provider || "")} />
-            {speaker(live?.provider)} <span>{live?.id}</span>
-          </div>
-          <Rich text={stream} />
-        </article>
-      )}
-      {busy && (
-        <div className="busy" data-lamp="work">
-          {status || "Working…"}
-        </div>
-      )}
-      {!busy && after}
     </>
   );
 });
@@ -1206,13 +1251,7 @@ export function Picker({
       clearTimeout(timer);
     };
   }, [q, searchHistory]);
-  const filtered = items.filter(
-    (item) =>
-      matches.includes(item.id) ||
-      `${item.label} ${item.sub || ""} ${item.keywords || ""}`
-        .toLowerCase()
-        .includes(q.toLowerCase()),
-  );
+  const filtered = rankChoices(items, q, matches);
   useEffect(() => {
     list.current
       ?.querySelectorAll(":scope > button")

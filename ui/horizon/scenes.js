@@ -11,6 +11,7 @@ import calderaImg from "../caldera.webp";
 import calderaField from "../caldera-field.webp";
 import karstImg from "../karst.webp";
 import karstField from "../karst-field.webp";
+import { getNoiseRG } from "./noise";
 
 const LEGACY = {
   aurora: "fjord",
@@ -20,6 +21,10 @@ const LEGACY = {
   canopy: "karst",
 };
 
+const GW = 320,
+  GH = 180,
+  GX = GW + 1,
+  INDICES = GW * GH * 6;
 const reliefVertex = `#version 300 es
 precision highp float;
 uniform sampler2D field;
@@ -30,9 +35,9 @@ out vec2 suv;
 out float near;
 void main() {
   int id = gl_VertexID;
-  uv = vec2(id % 321, id / 321) / vec2(320., 180.);
+  uv = vec2(id % ${GX}, id / ${GX}) / vec2(${GW}., ${GH}.);
   // 5-tap smoothed proximity depth avoids stretching at sharp foreground silhouettes.
-  vec2 tx = vec2(1. / 320., 1. / 180.) * 1.4;
+  vec2 tx = vec2(1. / ${GW}., 1. / ${GH}.) * 1.4;
   float d = textureLod(field, uv, 0.).r * .40
           + textureLod(field, uv + vec2(tx.x, 0.), 0.).r * .15
           + textureLod(field, uv - vec2(tx.x, 0.), 0.).r * .15
@@ -98,7 +103,8 @@ vec3 liveAurora(vec2 p, float t, float dl) {
     float f = y - arc;
     if (f < -.02 || f > .26) continue;
     float veil = smoothstep(-.02, .022, f) * exp(-max(0., f) * (10.5 - k * 1.1));
-    float rays = .45 + .55 * pow(n2(vec2(x * 165. + sin(t * .14 + k) * 3.5, k * 13. + t * .08)), 2.);
+    float rVal = n2(vec2(x * 165. + sin(t * .14 + k) * 3.5, k * 13. + t * .08));
+    float rays = .45 + .55 * rVal * rVal;
     float fold = .35 + .65 * n2(vec2(58. * x + f * 12., k * 19. + t * .10));
     vec3 hue = mix(vec3(.08, .72, .56), vec3(.34, .20, .58), smoothstep(.02, .19, f));
     sum += hue * veil * rays * fold * (.45 + .55 * cos(x * 3.2 + k * 1.4));
@@ -107,7 +113,7 @@ vec3 liveAurora(vec2 p, float t, float dl) {
 }
 void main() {
   vec2 p = clamp(uv, .001, .999);
-  vec3 fld = texture(field, p).rgb;
+  vec3 fld = textureLod(field, p, 0.).rgb;
   float depth = fld.r, water = fld.g, sky = fld.b;
   float t = clock;
 
@@ -123,7 +129,7 @@ void main() {
     sp.x = clamp(p.x + (w1 * .0038 + w2 * .0018) * amp, .001, .999);
     sp.y = clamp(p.y + (w1 * .0018 + w2 * .0010) * amp, .001, .999);
   }
-  vec3 col = texture(radiance, sp, -.35).rgb;
+  vec3 col = texture(radiance, sp).rgb;
 
   // Live drifting aurora curtains + subtle twinkling stars in the sky mask
   if (sky > .01) {
@@ -151,9 +157,11 @@ void main() {
   // Depth-gated low glacial sea-mist drifting between near & distant headlands
   float midDepth = smoothstep(.05, .14, depth) * smoothstep(.58, .32, depth) * (1. - sky);
   float mBand = exp(-pow((p.y - .565) / .042, 2.));
-  float mistN = fbm(vec2(p.x * 5.2 - t * .055, p.y * 18. + t * .012));
-  vec3 mistCol = mix(vec3(.09, .18, .24), vec3(.78, .85, .90), daylight);
-  col = mix(col, mistCol, midDepth * mBand * smoothstep(.30, .78, mistN) * .34);
+  if (midDepth * mBand > .005) {
+    float mistN = fbm(vec2(p.x * 5.2 - t * .055, p.y * 18. + t * .012));
+    vec3 mistCol = mix(vec3(.09, .18, .24), vec3(.78, .85, .90), daylight);
+    col = mix(col, mistCol, midDepth * mBand * smoothstep(.30, .78, mistN) * .34);
+  }
 
   // Subtle breathing lighthouse lantern pulse (exact projected beacon UV .6985, .5101)
   vec2 b = p - vec2(.6985, .5101);
@@ -180,10 +188,10 @@ const orbitFrag =
   `
 void main() {
   vec2 p = clamp(uv, .001, .999);
-  vec3 fld = texture(field, p).rgb;
+  vec3 fld = textureLod(field, p, 0.).rgb;
   float depth = fld.r, ringLit = fld.g, sky = fld.b;
   float t = clock;
-  vec3 col = texture(radiance, p, -.35).rgb;
+  vec3 col = texture(radiance, p).rgb;
 
   // Delicate twinkling pinpoint star overlay in deep space
   if (sky > .02 && daylight < .92) {
@@ -219,7 +227,9 @@ void main() {
     vec2 rp = (p - vec2(.6074, .3984)) * vec2(1.77, 1.);
     float ang = atan(rp.y, rp.x);
     float rad = length(rp);
-    float glint = pow(n2(vec2(rad * 420., ang * 110. - t * 2.2)), 18.);
+    float gx = n2(vec2(rad * 420., ang * 110. - t * 2.2));
+    float gx2 = gx * gx, gx4 = gx2 * gx2, gx8 = gx4 * gx4;
+    float glint = gx8 * gx8 * gx2;
     float band = .5 + .5 * sin(ang * 5. - t * .35 + rad * 18.);
     col += vec3(1., .96, .88) * ringLit * (glint * .48 + band * .03);
   }
@@ -268,7 +278,7 @@ vec2 rainRipples(vec2 wp, float t, float scale) {
 }
 void main() {
   vec2 p = clamp(uv, .001, .999);
-  vec3 fld = texture(field, p).rgb;
+  vec3 fld = textureLod(field, p, 0.).rgb;
   float depth = fld.r, water = fld.g, glow = fld.b;
   float t = clock;
 
@@ -278,17 +288,16 @@ void main() {
     float hDist = max(.012, p.y - .4975);
     float z = 1. / hDist;
     vec2 wp = vec2((p.x - .5) * z * 2.2, z * 1.45);
-    vec2 g1 = rainRipples(wp, t, 1.35);
-    vec2 g2 = rainRipples(wp + vec2(7.3, -4.1), t * 1.18 + 2.4, 2.35);
+    vec2 g1 = rainRipples(wp, t, 1.55);
     // Gentle ambient lake breath underneath raindrop rings
-    float swell = (n2(wp * vec2(1.4, 3.6) + vec2(t * .22, -t * .30)) - .5) * .35;
-    vec2 grad = g1 * .95 + g2 * .55 + vec2(swell * .25, swell * .45);
+    float swell = (n2(wp * vec2(1.4, 3.6) + vec2(t * .22, -t * .30)) - .5) * .45;
+    vec2 grad = g1 * 1.15 + vec2(swell * .3, swell * .55);
     float amp = water * smoothstep(0., .09, hDist);
     sp.x = clamp(p.x + grad.x * .0048 * amp, .001, .999);
     sp.y = clamp(p.y + grad.y * .0024 * amp, .001, .999);
-    ripSpec = length(g1 + g2 * .6) * amp;
+    ripSpec = (length(g1) * 1.15 + abs(swell) * .18) * amp;
   }
-  vec3 col = texture(radiance, sp, -.35).rgb;
+  vec3 col = texture(radiance, sp).rgb;
 
   // Delicate silver moonlight & warm lantern catch along ripple ring crests
   if (water > .01 && ripSpec > .01) {
@@ -307,10 +316,12 @@ void main() {
   // Slow drifting low mountain mist ribbons gliding strictly behind the Torii gate
   float behindTorii = smoothstep(.36, .24, depth) * (1. - water * .7);
   float mBand = exp(-pow((p.y - .47) / .068, 2.));
-  float m1 = fbm(vec2(p.x * 4.8 - t * .045, p.y * 16. + t * .01));
-  float m2 = fbm(vec2(p.x * 8.2 + t * .032, p.y * 22. - t * .008));
-  vec3 mistCol = mix(vec3(.16, .24, .32), vec3(.82, .86, .89), daylight);
-  col = mix(col, mistCol, behindTorii * mBand * smoothstep(.32, .80, m1 * .65 + m2 * .35) * .36);
+  if (behindTorii * mBand > .005) {
+    float m1 = fbm(vec2(p.x * 4.8 - t * .045, p.y * 16. + t * .01));
+    float m2 = fbm(vec2(p.x * 8.2 + t * .032, p.y * 22. - t * .008));
+    vec3 mistCol = mix(vec3(.16, .24, .32), vec3(.82, .86, .89), daylight);
+    col = mix(col, mistCol, behindTorii * mBand * smoothstep(.32, .80, m1 * .65 + m2 * .35) * .36);
+  }
 
   // Subtle serene silver-rain morning lift in light mode
   if (daylight > .01) {
@@ -338,12 +349,12 @@ vec3 lavaRamp(float t) {
 }
 void main() {
   vec2 p = clamp(uv, .001, .999);
-  vec3 fld = texture(field, p).rgb;
+  vec3 fld = textureLod(field, p, 0.).rgb;
   float depth = fld.r, heat = fld.g, glow = fld.b;
   float t = clock;
 
   // Subtle rising convective heat-shimmer directly above active magma channels
-  float belowHeat = texture(field, clamp(p + vec2(0., .035), .001, .999)).g;
+  float belowHeat = textureLod(field, clamp(p + vec2(0., .035), .001, .999), 0.).g;
   float shimmerMask = max(heat, belowHeat * .75) * smoothstep(.28, .92, p.y);
   vec2 sp = p;
   if (shimmerMask > .02) {
@@ -351,7 +362,7 @@ void main() {
     float sy = n2(vec2(p.x * 115. + 9.2, p.y * 72. + t * 4.4)) - .5;
     sp = clamp(p + vec2(sx, sy) * .0022 * shimmerMask, .001, .999);
   }
-  vec3 col = texture(radiance, sp, -.35).rgb;
+  vec3 col = texture(radiance, sp).rgb;
 
   // Live slow viscous flow & thermal pulsing inside the molten lava river veins
   float surge = .88 + .12 * sin(t * .92) + .06 * sin(t * 2.15 + 1.3);
@@ -375,10 +386,13 @@ void main() {
   // Slow drifting depth-gated volcanic steam & under-lit ash plume
   float midSmoke = smoothstep(.02, .12, depth) * smoothstep(.62, .26, depth) + (1. - smoothstep(0., .04, depth)) * smoothstep(.52, .12, p.y);
   float sBand = exp(-pow((p.y - .44) / .14, 2.));
-  float sn = fbm(vec2(p.x * 4.2 - t * .048, p.y * 8.5 + t * .038));
   float nearPlume = exp(-pow((p.x - .46 - max(0., .38 - p.y) * .85) / .14, 2.)) * smoothstep(.42, .22, p.y);
-  vec3 sCol = mix(vec3(.09, .06, .07), vec3(.44, .15, .05), clamp(glow * 1.2 + nearPlume * .85 + sBand * .35, 0., 1.));
-  col = mix(col, sCol, clamp((midSmoke * sBand + nearPlume * .9) * smoothstep(.34, .82, sn) * .28, 0., .38));
+  float sWeight = midSmoke * sBand + nearPlume * .9;
+  if (sWeight > .005) {
+    float sn = fbm(vec2(p.x * 4.2 - t * .048, p.y * 8.5 + t * .038));
+    vec3 sCol = mix(vec3(.09, .06, .07), vec3(.44, .15, .05), clamp(glow * 1.2 + nearPlume * .85 + sBand * .35, 0., 1.));
+    col = mix(col, sCol, clamp(sWeight * smoothstep(.34, .82, sn) * .28, 0., .38));
+  }
 
   // Steaming overcast highland tone in light mode
   if (daylight > .01) {
@@ -396,7 +410,7 @@ const karstFrag =
   `
 void main() {
   vec2 p = clamp(uv, .001, .999);
-  vec3 fld = texture(field, p).rgb;
+  vec3 fld = textureLod(field, p, 0.).rgb;
   float depth = fld.r, water = fld.g, sky = fld.b;
   float t = clock;
 
@@ -412,20 +426,24 @@ void main() {
     sp.x = clamp(p.x + (w1 * .0034 + w2 * .0014) * amp, .001, .999);
     sp.y = clamp(p.y + (w1 * .0014 + w2 * .0008) * amp, .001, .999);
   }
-  vec3 col = texture(radiance, sp, -.35).rgb;
+  vec3 col = texture(radiance, sp).rgb;
 
   // 3 depth-gated misty cloud ribbons gliding serenely BETWEEN the receding karst spires!
   vec3 mistFar = mix(vec3(.58, .54, .44), vec3(.90, .88, .82), daylight);
   vec3 mistMid = mix(vec3(.30, .44, .45), vec3(.84, .88, .86), daylight);
   float gate1 = smoothstep(.03, .10, depth) * smoothstep(.28, .16, depth) * (1. - sky);
   float b1 = exp(-pow((p.y - .46) / .068, 2.));
-  float n1 = fbm(vec2(p.x * 3.8 - t * .038, p.y * 14. + t * .006));
-  col = mix(col, mistFar, gate1 * b1 * smoothstep(.30, .78, n1) * .42);
+  if (gate1 * b1 > .005) {
+    float n1 = fbm(vec2(p.x * 3.8 - t * .038, p.y * 14. + t * .006));
+    col = mix(col, mistFar, gate1 * b1 * smoothstep(.30, .78, n1) * .42);
+  }
 
   float gate2 = smoothstep(.14, .24, depth) * smoothstep(.52, .34, depth) * (1. - sky);
   float b2 = exp(-pow((p.y - .52) / .056, 2.));
-  float n2v = fbm(vec2(p.x * 5.2 + t * .030 + 7.1, p.y * 18. - t * .005));
-  col = mix(col, mistMid, gate2 * b2 * smoothstep(.32, .80, n2v) * .36);
+  if (gate2 * b2 > .005) {
+    float n2v = fbm(vec2(p.x * 5.2 + t * .030 + 7.1, p.y * 18. - t * .005));
+    col = mix(col, mistMid, gate2 * b2 * smoothstep(.32, .80, n2v) * .36);
+  }
 
   // Subtle softly breathing crepuscular golden god-rays fanning through the central karst pass
   vec2 sunUV = vec2(.4950, .3378);
@@ -496,7 +514,7 @@ void main() {
     tint = vec3(.90, .88, .84);
     alpha = (.08 + .16 * depth) * (.5 + .5 * sin(t * (1.2 + h1(id * 4.7) * 2.) + id * 9.)) * (1. - daylight * .6);
   } else if (mode == 2) {
-    if (id < 260.) {
+    if (id < 160.) {
       // Fine angled falling rain streaks in 3 depth planes
       float depth = .38 + mod(id, 3.) * .31;
       float spd = (.48 + .38 * depth) * (.85 + .3 * h1(id * 5.1));
@@ -510,7 +528,7 @@ void main() {
       alpha = (.10 + .16 * depth + warm * .14) * smoothstep(0., .06, y) * smoothstep(1., .92, y);
     } else {
       // Delicate transient water-surface raindrop splash rings
-      float sid = id - 260.;
+      float sid = id - 160.;
       float life = fract(t * (.85 + .55 * h1(sid * 3.7)) + h1(sid * 7.3));
       float cyc = floor(t * (.85 + .55 * h1(sid * 3.7)) + h1(sid * 7.3));
       float x = fract(h1(sid * 1.9 + cyc * 11.3));
@@ -540,7 +558,7 @@ void main() {
     alpha = smoothstep(0., .10, life) * smoothstep(1., .28, life) * flick * (.38 + .42 * depth) * (1. - daylight * .55);
   } else if (mode == 4) {
     // Delicate sunlit drifting mist/pollen motes + tiny quiet gliding birds across golden pass
-    if (id < 165.) {
+    if (id < 95.) {
       float depth = .35 + mod(id, 3.) * .32;
       float x = fract(h1(id * 1.51) + t * (.008 + .007 * depth) - eye.x * .02 * depth);
       float y = fract(h1(id * 2.83) - t * (.004 + .004 * depth) + sin(t * .45 + id) * .018);
@@ -550,7 +568,7 @@ void main() {
       tint = mix(vec3(.88, .92, .88), vec3(1., .90, .66), .45 + .55 * sunNear);
       alpha = (.10 + .18 * depth + sunNear * .18) * (.55 + .45 * sin(t * 1.6 + id * 8.));
     } else {
-      float bid = id - 165.;
+      float bid = id - 95.;
       float x = fract(.32 + bid * .028 + t * (.0065 + .0015 * h1(bid * 3.1)));
       float y = .24 + h1(bid * 5.7) * .18 + sin(t * 1.1 + bid * 2.4) * .008;
       pos = vec2(x, y);
@@ -597,7 +615,7 @@ const SCENES = {
     frag: fjordFrag,
     parallax: [0.0075, 0.0045],
     mode: 0,
-    count: 220,
+    count: 140,
   },
   orbit: {
     img: orbitImg,
@@ -605,7 +623,7 @@ const SCENES = {
     frag: orbitFrag,
     parallax: [0.0095, 0.0052],
     mode: 1,
-    count: 120,
+    count: 80,
   },
   shrine: {
     img: shrineImg,
@@ -613,7 +631,7 @@ const SCENES = {
     frag: shrineFrag,
     parallax: [0.0068, 0.0042],
     mode: 2,
-    count: 320,
+    count: 200,
   },
   caldera: {
     img: calderaImg,
@@ -621,7 +639,7 @@ const SCENES = {
     frag: calderaFrag,
     parallax: [0.008, 0.0048],
     mode: 3,
-    count: 280,
+    count: 160,
   },
   karst: {
     img: karstImg,
@@ -629,7 +647,7 @@ const SCENES = {
     frag: karstFrag,
     parallax: [0.0085, 0.0048],
     mode: 4,
-    count: 180,
+    count: 110,
   },
 };
 
@@ -739,7 +757,7 @@ export function createReliefScene(canvas, rawName) {
     gl.uniform1f(uMain.scrim, sc);
     gl.uniform2f(uMain.resolution, w, h);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-    gl.drawElements(gl.TRIANGLES, 320 * 180 * 6, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, INDICES, gl.UNSIGNED_SHORT, 0);
 
     // Pass 2: zero-VBO GPU ambient particles
     if (cfg.count > 0) {
@@ -777,38 +795,33 @@ export function createReliefScene(canvas, rawName) {
     uPart = loc(partPrg, ["clock", "daylight", "resolution", "eye", "mode"]);
 
     indices = gl.createBuffer();
-    const faces = new Uint16Array(320 * 180 * 6);
-    for (let j = 0, k = 0; j < 180; j++) {
-      for (let i = 0; i < 320; i++) {
-        const a = j * 321 + i;
+    const faces = new Uint16Array(INDICES);
+    for (let j = 0, k = 0; j < GH; j++) {
+      for (let i = 0; i < GW; i++) {
+        const a = j * GX + i;
         faces[k++] = a;
-        faces[k++] = a + 321;
+        faces[k++] = a + GX;
         faces[k++] = a + 1;
         faces[k++] = a + 1;
-        faces[k++] = a + 321;
-        faces[k++] = a + 322;
+        faces[k++] = a + GX;
+        faces[k++] = a + GX + 1;
       }
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
 
-    // 256x256 tileable deterministic grain noise
+    // 256x256 tileable RG8 noise (R = grain, G = pre-baked periodic FBM)
     bindTex(2, mainPrg, "noise", gl.REPEAT, false);
-    let seed = 4219;
-    const grain = Uint8Array.from(
-      { length: 65536 },
-      () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 24,
-    );
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
-      gl.R8,
+      gl.RG8,
       256,
       256,
       0,
-      gl.RED,
+      gl.RG,
       gl.UNSIGNED_BYTE,
-      grain,
+      getNoiseRG(4219),
     );
 
     for (const [unit, url, name] of [

@@ -26,6 +26,9 @@ function which(name) {
   }
 }
 let cache;
+export function seedInventory(tools) {
+  if (tools) cache = tools;
+}
 export function inventory() {
   if (cache) return cache;
   const tools = {};
@@ -499,3 +502,8 @@ export function desktopTools(mode, options, bridge, usage) {
     );
   return tools;
 }
+if (
+  process.argv[2] === "--inventory" &&
+  process.argv[1] === fileURLToPath(import.meta.url)
+)
+  process.stdout.write(JSON.stringify(inventory()));

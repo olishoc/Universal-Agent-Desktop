@@ -114,7 +114,8 @@ export const Landscape = memo(function Landscape({
     const el = canvas.current;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let renderer,
-      raf,
+      raf = 0,
+      timer = 0,
       previous = 0,
       lastDraw = 0,
       clock = 0,
@@ -123,14 +124,35 @@ export const Landscape = memo(function Landscape({
       targetX = 0,
       targetY = 0,
       frames = 0,
-      isFrozen = false;
-    let avgFrame = 16.7,
+      isStatic = true,
+      lastKey = "";
+    let avgFrame = 33.3,
+      lastTargetMs = 0,
+      scaleCooldown = 0,
       dynScale = 1,
       day = options.current.dark === false ? 1 : 0;
     function stop() {
+      clearTimeout(timer);
+      timer = 0;
       cancelAnimationFrame(raf);
       raf = 0;
       previous = 0;
+    }
+    function scheduleNext(targetMs, elapsed) {
+      // Lock 60 fps directly to vsync; only use early-wake timer for lower cadence targets.
+      if (targetMs <= 17) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      const wait = Math.max(0, targetMs - elapsed - 8);
+      if (wait > 8) {
+        timer = setTimeout(() => {
+          timer = 0;
+          if (!document.hidden && renderer) raf = requestAnimationFrame(frame);
+        }, Math.floor(wait));
+      } else {
+        raf = requestAnimationFrame(frame);
+      }
     }
     function frame(now) {
       raf = 0;
@@ -141,97 +163,128 @@ export const Landscape = memo(function Landscape({
         live,
         paused,
         local,
-        quality,
+        quality = "auto",
         cinema,
         dark,
         chatOpacity,
         speed = 1,
       } = options.current;
       if (document.hidden || !renderer) return;
+      const focused = document.hasFocus();
       const frozen = shouldFreezeScenery({
         still,
-        local,
         reducedMotion: motion.matches,
         paused,
         sleeping,
         live,
-        focused: document.hasFocus(),
+        focused,
       });
-      isFrozen = frozen;
       const hero = welcome || cinema;
       let { maxPixels, fps } = sceneryBudget({
         hero,
         cinema,
         quality,
         local,
+        focused,
         chatOpacity,
       });
       // Baked 3D relief scenes stay cheap per pixel; spend the budget on crisp detail.
-      if (scene === "erg" && hero && !local && quality !== "eco") {
-        fps = 30;
-        maxPixels = cinema || quality === "high" ? 4096 * 2304 : 2560 * 1440;
-      } else if (RELIEF_SCENES.has(scene) && !local && quality !== "eco") {
+      if (
+        (scene === "erg" || RELIEF_SCENES.has(scene)) &&
+        !local &&
+        quality !== "eco"
+      ) {
+        if (scene === "erg" && hero) fps = 30;
         maxPixels = Math.max(
           maxPixels,
-          cinema || quality === "high" ? 3840 * 2160 : 2560 * 1440,
+          cinema || quality === "high"
+            ? scene === "erg"
+              ? 4096 * 2304
+              : 3840 * 2160
+            : 2560 * 1440,
         );
       }
-      if (!frozen && fps > 0) {
-        raf = requestAnimationFrame(frame);
-        const minStep = 1000 / fps - 1.6;
-        if (lastDraw && now - lastDraw < minStep) return;
+      const staticMode = frozen || fps <= 0;
+      isStatic = staticMode;
+      const minStep = fps > 0 ? 1000 / fps : 0;
+      if (!staticMode && lastDraw && now - lastDraw < minStep - 4) {
+        scheduleNext(minStep, now - lastDraw);
+        return;
       }
-      const rawDt = previous ? now - previous : 16.7;
+      const rawDt = previous ? now - previous : minStep || 16.7;
       const dt = previous ? Math.min(0.05, rawDt / 1000) : 0;
       previous = now;
-      lastDraw = now;
-      clock += dt * Math.max(0.1, Math.min(3, Number(speed) || 1));
-      const ease = 1 - Math.exp(-dt * 3.2);
-      x += (targetX - x) * ease;
-      y += (targetY - y) * ease;
+      const drawStart = performance.now();
       const targetDay = dark === false ? 1 : 0;
-      day = frozen
-        ? targetDay
-        : day + (targetDay - day) * Math.min(1, dt * 4.5 + 0.08);
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      if (!frozen && fps > 0 && rawDt < 250) {
+      if (!staticMode && fps > 0 && rawDt < 400) {
+        if (minStep !== lastTargetMs) {
+          avgFrame = minStep;
+          lastTargetMs = minStep;
+        }
         avgFrame = avgFrame * 0.9 + rawDt * 0.1;
-        const targetMs = 1000 / fps;
-        if (avgFrame > targetMs * 1.45 && dynScale > 0.55)
-          dynScale = Math.max(0.55, dynScale * 0.95);
-        else if (avgFrame < targetMs * 1.12 && dynScale < 1)
-          dynScale = Math.min(1, dynScale * 1.02);
+        if (now > scaleCooldown) {
+          if (avgFrame > minStep * 1.65 && dynScale > 0.75) {
+            dynScale = Math.max(0.75, dynScale * 0.92);
+            scaleCooldown = now + 2000;
+          } else if (avgFrame < minStep * 1.12 && dynScale < 1) {
+            dynScale = Math.min(1, dynScale * 1.04);
+            scaleCooldown = now + 3000;
+          }
+        }
       }
       const budget = maxPixels * dynScale * dynScale;
       const scale = Math.min(devicePixelRatio, Math.sqrt(budget / (w * h)));
       const width = Math.max(1, Math.round(w * scale)),
         height = Math.max(1, Math.round(h * scale));
-      if (frozen && local && frames > 0 && el.width && el.height) {
+      const key = `${width}x${height}|${targetDay}|${cinema ? 1 : 0}|${frozen ? 1 : 0}`;
+      if (
+        staticMode &&
+        frames > 0 &&
+        key === lastKey &&
+        el.width &&
+        el.height
+      ) {
         el.dataset.status = "paused";
         return;
+      }
+      if (!staticMode) {
+        clock += dt * Math.max(0.1, Math.min(3, Number(speed) || 1));
+        const ease = 1 - Math.exp(-dt * 3.2);
+        x += (targetX - x) * ease;
+        y += (targetY - y) * ease;
+        day = day + (targetDay - day) * Math.min(1, dt * 4.5 + 0.08);
+      } else {
+        day = targetDay;
       }
       if (el.width !== width || el.height !== height) {
         el.width = width;
         el.height = height;
       }
       renderer.draw(clock, x, y, day, cinema ? 0 : 1);
+      lastDraw = now;
+      lastKey = key;
       el.dataset.frames = ++frames;
-      el.dataset.status = frozen ? "paused" : "live";
+      el.dataset.status = staticMode ? "paused" : "live";
+      if (!staticMode && fps > 0) {
+        const renderMs = performance.now() - drawStart;
+        scheduleNext(minStep, renderMs);
+      }
     }
     function refresh() {
       stop();
       lastDraw = 0;
       raf = requestAnimationFrame(frame);
     }
-    // Avoid jolting/restarting the loop on focus/blur when continuous background animation is enabled.
+    // Keep the loop seamless on focus/blur when continuous background animation is enabled.
     function onFocusChange() {
       if (options.current.live) return;
       refresh();
     }
     function aim(e) {
-      if (isFrozen || document.hidden) return;
+      if (isStatic || document.hidden) return;
       targetX = (2 * e.clientX) / innerWidth - 1;
       targetY = (2 * e.clientY) / innerHeight - 1;
     }

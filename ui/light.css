@@ -376,8 +376,7 @@ h1 {
 @keyframes plate {
   from {
     opacity: 0;
-    transform: translateY(12px);
-    filter: blur(3px);
+    transform: translateY(10px);
   }
 }
 .thread article.assistant {

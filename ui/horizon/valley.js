@@ -524,8 +524,8 @@ void main(){
   vec3 tintDay = mix(vec3(.68,.75,.86), vec3(1.02,1.03,1.05), ao);
   vec3 c = rgb * mix(tintNight, tintDay, daylight) * (.32 + .68 * ao);
 
-  // Micro snow sparkle on moonlit/dawn snow faces as camera gently drifts
-  if (rgb.b > .56 && world.y > .1 && dist < 52.) {
+  // Micro snow sparkle on moonlit/dawn snow faces as camera gently drifts (skipped in lake mirror)
+  if (mirror > 0. && rgb.b > .56 && world.y > .1 && dist < 52.) {
     vec2 cell = floor(world.xz * 18. + world.y * 11.);
     float s = noise2(cell);
     if (s > .991) {
@@ -586,7 +586,7 @@ void main(){
   pixel = vec4(c + dust(), 1.);
 }`;
 
-// 380 GPU-computed drifting snowfall particles + 36 rising cabin chimney smoke puffs (zero VBO upload)
+// 184 GPU-computed drifting snowfall particles + 36 rising cabin chimney smoke puffs (zero VBO upload)
 export const snowVertex = `#version 300 es
 uniform float time;
 uniform vec2 resolution;
@@ -600,9 +600,9 @@ float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 void main() {
   float id = float(gl_VertexID);
   float px = min(resolution.x, resolution.y) / 600.;
-  if (id >= 380.) {
+  if (id >= 184.) {
     // Rising wispy smoke puffs from the cabin chimney
-    float sid = id - 380.;
+    float sid = id - 184.;
     float phase = fract(sid / 36. + time * .058);
     float drift = .012 * sin(phase * 9.5 + sid * 1.9 + time * .55) + phase * .055;
     float x = chimney.x + drift + (h1(sid * 3.1) - .5) * .014 * phase;

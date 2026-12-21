@@ -1,0 +1,681 @@
+.crewConfig,
+.crewFields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.crewConfig {
+  padding: 12px 20px 18px;
+  overflow: auto;
+  max-height: 74vh;
+}
+.crewFields {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.crewConfig label,
+.crewFields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.crewConfig select,
+.crewFields select {
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.crewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 12px;
+}
+.crewModes,
+.crewStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.crewModes button,
+.crewStrip button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+.crewModes button[aria-pressed="true"],
+.crewStrip button {
+  color: var(--accent);
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.crewConfig p,
+.crewFields p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.crewStrip {
+  max-height: 28vh;
+  overflow: auto;
+  padding: 6px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.crewStrip summary {
+  cursor: pointer;
+}
+.crewStrip details[open] {
+  width: 100%;
+}
+.crewStrip article {
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.crewStrip article p {
+  white-space: pre-wrap;
+  line-height: 1.5;
+  user-select: text;
+}
+.crewStrip span {
+  overflow-wrap: anywhere;
+}
+.ttDeck {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.ttHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ttTitle {
+  display: block;
+  font-size: 13px;
+}
+.ttSub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sub);
+  font-size: 11px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+.ttPath {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.ttSwapBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ttKpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.ttKpis div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.ttKpis b {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.1;
+}
+.ttKpis small {
+  font-size: 9.5px;
+  color: var(--sub);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ttKpis .warn b {
+  color: var(--accent);
+}
+.ttRoutes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ttRoutes span {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--sub);
+}
+.ttRoutes em {
+  font-style: normal;
+  color: var(--ink, inherit);
+  font-weight: 600;
+  margin-right: 4px;
+}
+.ttLive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ttPulse {
+  font-size: 11px;
+  color: var(--accent);
+}
+.ttFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.ttFilters button {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--sub);
+  cursor: pointer;
+}
+.ttFilters button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.ttFilters .ttOrder {
+  margin-left: auto;
+}
+.ttStream {
+  display: grid;
+  gap: 7px;
+}
+.ttEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--sub);
+  font-size: 12px;
+  padding: 20px 10px;
+}
+.ttItem {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, currentColor 2%, transparent);
+  display: grid;
+  gap: 4px;
+}
+.ttItem.ttCouncil {
+  border-left: 3px solid var(--accent);
+}
+.ttItem.ttSwap {
+  border-left: 3px solid var(--green, #3f9b7e);
+}
+.ttItem.ttFail {
+  border-left: 3px solid #c0533f;
+}
+.ttMeta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+.ttModel {
+  color: var(--sub);
+  font-family: var(--mono, monospace);
+  font-size: 10.5px;
+}
+.ttTime {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ttOk {
+  color: var(--green, #3f9b7e);
+}
+.ttBad {
+  color: #c0533f;
+}
+.ttBadge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+.ttBadge.ok {
+  background: #2d6a5d33;
+  color: #66c2a5;
+}
+.ttBadge.warn {
+  background: #c9922c33;
+  color: #e4b357;
+}
+.ttBadge.bad {
+  background: #c0533f33;
+  color: #ee7c66;
+}
+.ttStatsLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--sub);
+}
+.ttSlop {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+}
+.ttItem summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: inherit;
+  list-style: none;
+}
+.ttBody {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  font-size: 11.5px;
+  line-height: 1.45;
+  user-select: text;
+  overflow-wrap: anywhere;
+  color: var(--muted, var(--sub));
+}
+.ttFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.ttFileChip {
+  font-size: 10px;
+  font-family: var(--mono, monospace);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.ttFoot {
+  display: flex;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--sub);
+}
+.ttSwapText {
+  font-size: 11.5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.ttSwapText small {
+  color: var(--sub);
+}
+.ttHeaderBtns {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ttRouteChip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--sub);
+  cursor: pointer;
+}
+.ttRouteChip em {
+  font-style: normal;
+  color: var(--ink, inherit);
+  font-weight: 600;
+  margin-right: 4px;
+}
+.ttRouteChip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.ttPopRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--sub);
+}
+.ttPopRow button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ttPopRow button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ttLiveCard {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  display: grid;
+  gap: 4px;
+}
+.ttLiveHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ttLiveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.ttLiveRow small {
+  width: 100%;
+  color: var(--sub);
+  font-size: 10.5px;
+}
+.ttElapsed {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-size: 10.5px;
+}
+.ttSims {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 4px;
+}
+.ttSim {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px 6px;
+  font-size: 10.5px;
+}
+.ttSim small {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 9.5px;
+  text-transform: uppercase;
+}
+.ttSimDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.ttSim.finished .ttSimDot {
+  background: #3f9b7e;
+}
+.ttSim.queued .ttSimDot {
+  background: #8b8b8b;
+}
+.ttTalk {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px;
+  background: color-mix(in srgb, currentColor 2%, transparent);
+}
+.ttTalkRoles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.ttTalkRoles button {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--sub);
+  cursor: pointer;
+}
+.ttTalkRoles button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.ttTalkRow {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.ttTalkRow input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+}
+.ttSendBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 9px;
+  border-radius: 7px;
+}
+.ttNotice {
+  color: var(--accent);
+  font-size: 10.5px;
+}
+.ttDirect {
+  border-left: 3px solid #6b9eff;
+}
+.ttForward {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--sub);
+  cursor: pointer;
+  margin-top: 2px;
+}
+.ttForward:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.popoutShell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, #100f0d);
+  color: var(--ink, #efeae2);
+  overflow: hidden;
+}
+.popoutHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 140px 8px 14px;
+  border-bottom: 1px solid var(--line, #ffffff1a);
+  min-height: 42px;
+  flex-shrink: 0;
+}
+.popoutTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.popoutTitle strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.popoutTitle small {
+  font-size: 11px;
+  color: var(--sub, #a8a093);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popoutControls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.popoutControls select {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--line, #ffffff24);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 11px;
+  max-width: 190px;
+}
+.popoutStar {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line, #ffffff1a);
+  font-size: 11px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--sub, #a8a093);
+}
+.popoutStar b {
+  color: var(--accent, #e69a5c);
+  flex-shrink: 0;
+  text-transform: uppercase;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+}
+.popoutBody {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 14px 16px;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+.testFolderToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--sub);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px 8px;
+  cursor: pointer;
+  margin-top: 6px;
+}
+.testFolderToggle:hover {
+  color: inherit;
+}
+:is(.crewConfig, .crewFields) .crewRole {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+:is(.crewConfig, .crewFields) .crewRole > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--ink);
+}
+:is(.crewConfig, .crewFields) .crewRole small {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--sub);
+}
+:is(.crewConfig, .crewFields) .crewRole select {
+  margin: 0;
+  width: 100%;
+}
+.crewConfig .crewFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+:is(.crewConfig, .crewFields) .crewMore {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--sub);
+  padding: 14px 0 4px;
+}
+:is(.crewConfig, .crewFields) .crewMore:hover {
+  color: var(--ink);
+}
+.crewConfig .modalFoot {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 620px) {
+  :is(.crewConfig, .crewFields) .crewRole {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+}

@@ -9,7 +9,10 @@ const electron = require("electron");
 const { app, session, WebContentsView, BrowserWindow, desktopCapturer, shell } =
   electron;
 const { google } = require("./google.cjs");
+const { terminalHost } = require("./terminal.cjs");
+const { lectureLibrary } = require("./lectures.cjs");
 const { updates } = require("./updates.cjs");
+const { localPatch } = require("./local-patch.cjs");
 const textResult = (text) => ({
   content: [{ type: "text", text: String(text) }],
   details: {},
@@ -131,10 +134,25 @@ async function webRead({ url, query }) {
 function releaseControls({ stagedUpdate, armUpdate, install }) {
   return { stagedUpdate, armUpdate, install };
 }
-function host(win, emit, request) {
+function host(win, emit, request, getDistro = () => "") {
   const account = google(electron, win),
-    channel = updates(app, emit);
+    channel = updates(app, emit),
+    patch = localPatch(app, emit, getDistro);
   channel.start();
+  let lastPatchCheck = 0;
+  const checkPatchQuiet = () => {
+    const now = Date.now();
+    if (now - lastPatchCheck < 30000) return;
+    lastPatchCheck = now;
+    patch.check({ quiet: true }).catch(() => {});
+  };
+  setTimeout(checkPatchQuiet, 12000).unref();
+  const patchTimer = setInterval(checkPatchQuiet, 120000);
+  patchTimer.unref();
+  try {
+    const w = win();
+    w?.on?.("focus", checkPatchQuiet);
+  } catch {}
   let docs;
   try {
     docs = app.getPath("documents");
@@ -179,119 +197,15 @@ function host(win, emit, request) {
     }))
       if (f.isDirectory() && !f.name.startsWith("."))
         projects[f.name] = join("C:\\Projects", f.name);
-  const lectures = new Map();
+  const lectures = lectureLibrary(sun);
+  const terminal = terminalHost({ emit, request });
   let sharedWindow = null,
-    terminal,
-    view,
-    backend = "native";
+    view;
   async function launch(name) {
     if (!Object.hasOwn(apps, name)) throw Error("Application unavailable");
     const err = await shell.openPath(apps[name]);
     if (err) throw Error(err);
     return "Opened " + name;
-  }
-  async function scanSun() {
-    const folders = await fs
-      .readdir(sun, { withFileTypes: true })
-      .catch(() => []);
-    const results = [];
-    for (let i = 0; i < folders.length; i += 16)
-      await Promise.all(
-        folders
-          .slice(i, i + 16)
-          .filter((d) => d.isDirectory())
-          .map(async (d) => {
-            try {
-              const dir = join(sun, d.name),
-                file = join(dir, "transcript", "cleaned.md");
-              const [meta, stat] = await Promise.all([
-                fs.readFile(join(dir, "metadata.json"), "utf8"),
-                fs.stat(file),
-              ]);
-              const m = JSON.parse(meta);
-              if (!stat.size || m.archived || !m.session_id) return;
-              const id = m.session_id;
-              lectures.set(id, file);
-              results.push({
-                id,
-                title: m.user_title || m.auto_title || m.title || d.name,
-                time: m.created_at,
-                course: m.category || "",
-                duration: m.total_duration,
-              });
-            } catch {}
-          }),
-      );
-    return results.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-  }
-  function ptyClose() {
-    const old = terminal;
-    terminal = null;
-    try {
-      old?.kill();
-    } catch {}
-  }
-  async function ptyStart({ cwd, login }) {
-    const dir = await request("folder", { cwd });
-    ptyClose();
-    const pty = require("node-pty");
-    const env = {
-      ...process.env,
-      TERM: "xterm-256color",
-      COLORTERM: "truecolor",
-    };
-    delete env.ELECTRON_RUN_AS_NODE;
-    let exe = windows ? "powershell.exe" : "/bin/bash",
-      args = windows ? ["-NoLogo"] : ["-i"],
-      start = dir;
-    if (backend === "wsl") {
-      exe = join(process.env.SystemRoot, "System32/wsl.exe");
-      start = homedir();
-      args = [
-        "--cd",
-        dir,
-        "--exec",
-        "/bin/bash",
-        "-c",
-        'export PATH="$HOME/.local/share/desktop-lab/bin:$HOME/.local/share/pi-node/current/bin:$HOME/.pi/agent/bin:$HOME/.local/bin:$PATH"; export LD_LIBRARY_PATH="$HOME/.local/share/desktop-lab/lib:${LD_LIBRARY_PATH:-}"; exec /bin/bash -i',
-      ];
-    } else if (!windows) {
-      env.PATH =
-        join(homedir(), ".local/share/desktop-lab/bin") + delimiter + env.PATH;
-      env.LD_LIBRARY_PATH =
-        join(homedir(), ".local/share/desktop-lab/lib") +
-        delimiter +
-        (env.LD_LIBRARY_PATH || "");
-    }
-    const t = pty.spawn(exe, args, {
-      cwd: start,
-      env,
-      cols: 92,
-      rows: 18,
-      name: "xterm-256color",
-      useConpty: true,
-    });
-    terminal = t;
-    t.onData((s) => {
-      if (terminal === t) emit("pty", s);
-    });
-    t.onExit(({ exitCode }) => {
-      if (terminal === t) {
-        terminal = null;
-        emit("ptyExit", exitCode);
-      }
-    });
-    const commands = {
-      agy: "agy login --no-browser",
-      claude: "claude auth login",
-      gemini: "gemini",
-      gh: "gh auth login --web",
-    };
-    if (Object.hasOwn(commands, login))
-      setTimeout(() => {
-        if (terminal === t) t.write(commands[login] + "\r");
-      }, 550);
-    return dir;
   }
   function closeView() {
     if (!view) return;
@@ -365,15 +279,13 @@ function host(win, emit, request) {
         sun: existsSync(sun),
         google: await account.status(),
         update: channel.status(),
+        localPatch: patch.status(),
         shared: sharedWindow,
       };
     },
     "host.launch": (p) => launch(p.name),
-    "host.lectures": scanSun,
-    "host.lecture": async ({ id }) => {
-      if (!lectures.has(id)) throw Error("Refresh Sunflower first");
-      return (await fs.readFile(lectures.get(id), "utf8")).slice(0, 130000);
-    },
+    "host.lectures": lectures.scan,
+    "host.lecture": lectures.read,
     "host.windows": async () =>
       (await windowsList()).map(({ id, name }) => ({ id, name })),
     "host.share": ({ id }) => {
@@ -381,13 +293,10 @@ function host(win, emit, request) {
       return sharedWindow;
     },
     "host.capture": capture,
-    "pty.start": ptyStart,
-    "pty.input": ({ data }) => terminal?.write(data),
-    "pty.stop": ptyClose,
-    "pty.resize": ({ cols, rows }) => {
-      if (terminal && cols > 1 && rows > 1 && cols <= 1000 && rows <= 500)
-        terminal.resize(cols, rows);
-    },
+    "pty.start": terminal.start,
+    "pty.input": terminal.input,
+    "pty.stop": terminal.close,
+    "pty.resize": terminal.resize,
     "browser.go": navigate,
     "browser.bounds": ({ x, y, width, height, hidden, expanded }) => {
       if (hidden) {
@@ -411,6 +320,8 @@ function host(win, emit, request) {
     "update.configure": channel.configure,
     "update.check": channel.check,
     "update.reveal": () => shell.openPath(channel.staging),
+    "localPatch.check": patch.check,
+    "localPatch.configure": patch.configure,
   };
   const imageResult = (data) => ({
     content: [{ type: "image", mimeType: "image/jpeg", data }],
@@ -474,17 +385,20 @@ function host(win, emit, request) {
       fileRoots.add(resolve(dir));
     },
     changeEngine(next) {
-      ptyClose();
+      terminal.close();
       sharedWindow = null;
       closeView();
-      backend = next;
+      terminal.engine(next);
     },
     close() {
-      ptyClose();
+      clearInterval(patchTimer);
+      terminal.close();
       closeView();
       account.cancel();
     },
     ...releaseControls(channel),
+    maybeCheck: channel.maybeCheck,
+    localPatch: patch,
   };
 }
 module.exports = { host, validURL };

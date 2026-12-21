@@ -205,13 +205,40 @@ function schedule(goal, outcome, now) {
         wakeAt: Math.max(wakeAt, now + MINUTE),
       };
     }
-    case "wait":
+    case "wait": {
+      const pulse =
+        (goal.orchestration || goal.persistent) &&
+        !/strictly wait|no independent work|idle only/i.test(
+          outcome.note || "",
+        );
+      const mins = pulse ? Math.min(outcome.minutes, 12) : outcome.minutes;
+      const inBetween = pulse && outcome.minutes > 12;
       return {
         ...out,
         state: "sleeping",
-        wakeAt: now + Math.max(outcome.minutes * MINUTE, pause),
+        wakeAt: now + Math.max(mins * MINUTE, pause),
+        note: inBetween
+          ? `In-between check in ${mins}m (full wait ${outcome.minutes}m): ${outcome.note || "background job"}`
+          : out.note,
       };
+    }
     case "error":
+      if (
+        goal.persistent &&
+        /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|502|503|504|fetch failed|network error|connection lost|timed out|no response)\b/i.test(
+          outcome.note || "",
+        )
+      ) {
+        const backoff = Math.min(
+          5 * MINUTE,
+          10000 * 2 ** Math.min(5, out.errors - 1),
+        );
+        return {
+          ...out,
+          state: "sleeping",
+          wakeAt: now + Math.max(backoff, pause),
+        };
+      }
       if (out.errors >= 3)
         return {
           ...out,
@@ -239,9 +266,114 @@ export function modelFor(goal, now = Date.now()) {
     : goal.model;
 }
 
+// Extract live Markdown plan checkpoints from an assistant reply so the goal
+// tracks real in-progress milestones rather than arbitrary round counts.
+export function parseCheckpoints(body = "") {
+  const items = [];
+  for (const raw of String(body || "").split("\n")) {
+    const m = raw.match(/^\s*[-*]\s*\[([ xX>!])\]\s+(.+?)\s*$/);
+    if (!m) continue;
+    const mark = m[1].toLowerCase();
+    const state =
+      mark === "x"
+        ? "done"
+        : mark === ">"
+          ? "active"
+          : mark === "!"
+            ? "blocked"
+            : "open";
+    const text = m[2].replace(/\s+/g, " ").slice(0, 120);
+    if (text) items.push({ state, text });
+    if (items.length >= 20) break;
+  }
+  return items;
+}
+
+export function checkpointSummary(checkpoints = []) {
+  const list = Array.isArray(checkpoints) ? checkpoints : [];
+  const done = list.filter((c) => c.state === "done").length;
+  const active = list.find((c) => c.state === "active");
+  const blocked = list.filter((c) => c.state === "blocked").length;
+  return { done, total: list.length, active: active?.text || "", blocked };
+}
+
+export function overlapOutcome(outcome, simulation, now = Date.now()) {
+  const raw = Array.isArray(simulation)
+    ? simulation
+    : simulation
+      ? [simulation]
+      : [];
+  const live = raw.filter((s) => s && !s.harvested && s.state !== "finished");
+  if (!live.length || !["wait", "done"].includes(outcome.kind)) return outcome;
+  // Wake on whichever active/queued slot finishes first (never loop on finished/harvested markers).
+  const sorted = [...live].sort(
+    (a, b) =>
+      (a.state === "running" ? 0 : 1) - (b.state === "running" ? 0 : 1) ||
+      (a.until || Infinity) - (b.until || Infinity),
+  );
+  const next = sorted[0];
+  const runningCount = live.filter((s) => s.state !== "queued").length;
+  const queuedCount = live.length - runningCount;
+  const label =
+    live.length > 1
+      ? `${runningCount} active${queuedCount ? `, ${queuedCount} queued` : ""} (next: ${next.label || next.log})`
+      : next.log;
+  return {
+    kind: "wait",
+    marker: next.marker,
+    minutes: Math.max(1, Math.ceil((next.until - now) / MINUTE)),
+    note: `Verify ${label} and cycle outputs before finishing. ${outcome.note || ""}`,
+  };
+}
+
+const concurrent =
+  'Use experiment_queue (enqueue 1–32 labeled jobs, 4 slots, <5ms auto-refill with ZERO model gap) or run_background (supports `seconds` 5–7200 and auto-queue). Progress is EXPERIMENT-BOUND: keep all 4 slots saturated so the next experiment starts immediately when one finishes without waiting for a model turn. Harvest finished results via experiment_queue harvest, consult researcher/auditor/advisor, enqueue the next wave, and advance the next in-progress checkpoint ([>]) while slots run. Never wait for all 4 slots together, poll, sleep, duplicate a live run or edit live inputs. CONTINUE while useful work remains; if using WAIT on a long job, orchestrated/persistent goals wake every 12m for in-between research unless you write "strictly wait — no independent work left". UAD pushes slot completion immediately (in-turn notices + instant wake).';
+// Keep a compact evidence trail independent of chat compaction. Ignore waits and failed launches.
+export function checkpoint(goal, outcome, body = "") {
+  const trail = goal.trail || [],
+    stalls = goal.stalls || 0;
+  if (
+    (!goal.orchestration && !goal.persistent) ||
+    (outcome.kind !== "continue" &&
+      !(goal.persistent && outcome.kind === "done"))
+  )
+    return { trail, stalls, outcome };
+  const entry = String(body)
+    .match(/^[ \t]*(?:[-*]+[ \t]*)?EVIDENCE:[* \t]*([^\r\n]{1,360})/im)?.[1]
+    ?.trim();
+  const key = entry?.split("|")[0].trim().toLowerCase();
+  const repeated =
+    !key ||
+    key.startsWith("<") ||
+    !entry.split("|")[1]?.trim() ||
+    trail.some((e) => e.split("|")[0].trim().toLowerCase() === key);
+  if (!repeated)
+    return { trail: [...trail, entry].slice(-6), stalls: 0, outcome };
+  const count = stalls + 1;
+  const note =
+    count >= 4
+      ? "Four rounds with missing or duplicate evidence. Review the experiment log and resume with a distinct test."
+      : "No new evidence key. Recover any completed measurement first. Change the effective intervention, not its label; request an independent critique before more compute.";
+  return {
+    trail,
+    stalls: count,
+    outcome: { kind: count >= 4 ? "blocked" : "continue", note },
+  };
+}
+
 export function protocol(goal, round, outcome) {
+  const kingHint =
+    round % 6 === 0 || goal.stalls
+      ? " Invoke `king` (North-Star audit) or `pivot` against the original goal/frozen gates — check BOTH Captain and Advisor for drift."
+      : round % 4 === 0
+        ? " Quick direction check with `advisor`/`board` or `auditor`; kill uninformative sweeps."
+        : "";
+  const focus =
+    goal.persistent || goal.orchestration
+      ? `\nOne falsifiable decision per checkpoint. Zero preamble/fluff — bullet fragments only (local team ~20 tok/s). Log the real intervention (layers, split, seed), not run labels. Deduplicate before launch. Before CONTINUE write: EVIDENCE: <unique test|artifact> | <metric, path, decision>.${goal.trail?.length ? "\nRecent evidence (data): " + goal.trail.join("; ") : ""}${kingHint}`
+      : "";
   const exploreNote = goal.persistent
-    ? `\n- PERSISTENT EXPLORER MODE: NEVER stop or emit DONE. After completing any milestone, immediately invent a new angle, try a different method, benchmark or stress-test your work, inspect rendered output with Chromium screenshots + image vision (read .png/.jpg), explore new mediums/docs/YouTube if helpful, critique your own output, and push the work further. Only emit BLOCKED if user permission, money, deletion or physical action is strictly required.`
+    ? `\n- PERSISTENT EXPLORER MODE: NEVER stop or emit DONE. After completing any milestone, test the weakest assumption against a baseline. Use image vision only for visual deliverables. Stay on the original objective. Only emit BLOCKED if user permission, money, deletion or physical action is strictly required.`
     : "";
   const endLines = goal.persistent
     ? `  SUPERGOAL: CONTINUE — <the next bold step or new experiment>
@@ -251,32 +383,59 @@ export function protocol(goal, round, outcome) {
   SUPERGOAL: WAIT <minutes> — <what you are waiting for and where its log is>
   SUPERGOAL: DONE — <what was achieved and how it was verified>
   SUPERGOAL: BLOCKED — <the decision or information only the user can give>`;
-  const rules = `Supergoal protocol (Pi Desktop runs you in rounds and wakes you up again; you keep the same session and files):
-- Work in solid steps. Each round, make real progress, verify it, then stop.
-- Long jobs (simulations, meshing, training, builds over ~2 minutes): start them in the background with output written to a log file in the project, note the log path, and end the round with WAIT. Do not sit in a loop polling. For early wake, have the job wrapper create a unique project-root .uad-ready-<nonce> file on exit after logging status, even on failure. End with SUPERGOAL: WAIT 15 — ready=.uad-ready-<nonce> log path (nonce: 6–64 lowercase letters/digits; timeout stays active).
-- Keep a short progress log in SUPERGOAL.md at the project root: what is done, what is running, what is next. Read it at the start of every round.${exploreNote}
-${goal.orchestration ? "- Delegate independent pieces to workers with implement_parallel (one task per subfolder when the project has no Git) and review their results before relying on them.\n" : ""}- Never spend money, publish, delete large data or take physical actions. If one of those is required, end with BLOCKED.
+  const rules = `Supergoal protocol (Pi Desktop runs you in continuous checkpoints and wakes you up when any simulation slot completes; you keep the same session and files):
+- Track progress as living checkpoints using a Markdown checklist in your reply and SUPERGOAL.md (- [x] done, - [>] active, - [ ] queued, - [!] blocked).${focus}
+- ${concurrent} For manual background jobs only, signal completion with a unique project-root file on exit and use WAIT 15 — ready=.uad-ready-<nonce> log path (6–64 lowercase letters/digits).
+- Keep a short checkpoint ledger in SUPERGOAL.md at the project root: active slots, completed checkpoints, next queued experiments. Read it at the start of every wake.${exploreNote}
+${goal.orchestration ? "- Ship loop (zero idle time): Captain runs the checklist & queues sims; workers launch fast, then immediately shift to `research`/`audit`/`fluid` tasks (`implement_parallel` if available for disjoint edits); `advisor`/`board` stabilizes direction; `king` audits Captain + Advisor against the original goal (`north_star`). Hot-swap any role via `team_control swap` without stopping sims. Verify untrusted reports.\n" : ""}- Never spend money, publish, delete large data or take physical actions. If one of those is required, end with BLOCKED.
 - End EVERY turn with exactly one final line, one of:
 ${endLines}`;
   if (round <= 1) return `${goal.goal.trim()}\n\n${rules}`;
   const why =
     outcome?.kind === "wait"
-      ? `You asked to wait (${outcome.note || "background work"}). Check on it now.`
+      ? `You asked to wait (${outcome.note || "background work"}). Check the exit marker/log tail once. If it is still running, do NOT sit idle or poll: immediately perform one concrete in-between task (research, audit/leak check, independent cross-check, cheap test, or next-milestone design) and keep going.`
       : outcome?.kind === "limit"
         ? "The previous attempt hit a usage limit; that has cleared. Pick up exactly where you stopped."
         : outcome?.kind === "error"
           ? `The previous round failed (${outcome.note}). Recover and carry on.`
           : outcome?.kind === "done" && goal.persistent
-            ? `Previous milestone completed (${outcome.note || "done"}). Persistent Explorer is active: do NOT stop — invent a new plan, try a fresh angle (visual/image-vision check, benchmarks, new tools or edge cases) and keep improving.`
+            ? `Previous milestone completed (${outcome.note || "done"}). Persistent Explorer is active: do NOT stop — select the highest-value remaining uncertainty and design a decisive control.`
             : outcome?.note
               ? `Your planned next step: ${outcome.note}`
               : "Carry on.";
   // Same session already has the full goal & protocol from Round 1; keep follow-up rounds compact.
-  const brief = goal.goal.trim().split("\n")[0].slice(0, 180);
+  const objective = goal.goal.trim();
+  const brief =
+    objective.length <= 180
+      ? objective
+      : objective.slice(0, 110) + " … " + objective.slice(-67);
+  const evidence =
+    goal.persistent || goal.orchestration
+      ? `\nEVIDENCE: unique test | metric, path, decision. Bullet-only, zero fluff.${goal.trail?.length ? "\nPrior data: " + goal.trail.join("; ") : ""}${round % 6 === 0 || goal.stalls ? " Run `king` North-Star check against original goal." : round % 4 === 0 ? " Check `advisor`/`board`." : ""}`
+      : "";
   const persistentTail = goal.persistent
-    ? " Never emit DONE; try new angles, visuals/vision checks or experiments."
+    ? " Never emit DONE; prioritize measurable progress toward the goal over repeated checks or cosmetic changes."
     : "";
-  return `Supergoal round ${round}. ${why}\nGoal: ${brief}\nFor early wake, have background jobs touch .uad-ready-<nonce> in project root on exit; WAIT 15 — ready=.uad-ready-<nonce> log path (6+ lowercase letters/digits). Update SUPERGOAL.md and end with one line: SUPERGOAL: ${goal.persistent ? "CONTINUE | WAIT <min> | BLOCKED" : "CONTINUE | WAIT <min> | DONE | BLOCKED"} — <summary>.${persistentTail}`;
+  const cp = checkpointSummary(goal.checkpoints);
+  const cpLine = cp.total
+    ? `\nCheckpoints: ${cp.done}/${cp.total} done${cp.active ? ` · active: ${cp.active}` : ""}.`
+    : "";
+  const simList = Array.isArray(goal.simulations)
+    ? goal.simulations.filter((s) => s && !s.harvested)
+    : goal.simulation && !goal.simulation.harvested
+      ? [goal.simulation]
+      : [];
+  const activeCount = simList.filter(
+    (s) => s.state !== "queued" && s.state !== "finished",
+  ).length;
+  const queuedCount = simList.filter((s) => s.state === "queued").length;
+  const finishedCount = simList.filter((s) => s.state === "finished").length;
+  const st = goal.slotStats;
+  const slotLine =
+    simList.length || st?.completed
+      ? `\nSim pool: ${activeCount}/4 active${queuedCount ? `, ${queuedCount} queued` : ""}${finishedCount ? `, ${finishedCount} ready to harvest` : ""}${st?.wallSec > 0 ? ` · util ${st.utilization}x (${st.completed} done, avg gap ${st.avgGapMs}ms)` : ""} (use experiment_queue harvest/enqueue to keep slots pegged with zero model gap).`
+      : "";
+  return `Supergoal round ${round}. ${why}\nGoal: ${brief}${cpLine}${slotLine}${evidence}\nUpdate SUPERGOAL.md and your Markdown checkpoint checklist ([x]/[>]/[ ]/[!]). Keep all 4 slots fed via experiment_queue; never poll. WAIT only if dependent. End: SUPERGOAL: ${goal.persistent ? "CONTINUE | WAIT <min> | BLOCKED" : "CONTINUE | WAIT <min> | DONE | BLOCKED"} — <summary>.${persistentTail}`;
 }
 
 export function describe(goal, now = Date.now()) {
@@ -288,15 +447,41 @@ export function describe(goal, now = Date.now()) {
       ? `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + " min" : ""}`.trim()
       : `${m} min`;
   };
+  const cp = checkpointSummary(goal.checkpoints);
+  const simsList = Array.isArray(goal.simulations)
+    ? goal.simulations.filter(
+        (s) => s && !s.harvested && s.state !== "finished",
+      )
+    : goal.simulation &&
+        !goal.simulation.harvested &&
+        goal.simulation.state !== "finished"
+      ? [goal.simulation]
+      : [];
+  const runningSims = simsList.filter((s) => s.state !== "queued").length;
+  const queuedSims = simsList.filter((s) => s.state === "queued").length;
+  const simTag = simsList.length
+    ? `${runningSims}/4 sims${queuedSims ? `+${queuedSims}q` : ""}`
+    : "";
+  const utilTag =
+    goal.slotStats?.wallSec > 0 && goal.slotStats?.completed
+      ? `${goal.slotStats.utilization}x`
+      : "";
+  const tags = [
+    cp.total ? `${cp.done}/${cp.total} checkpoints` : "",
+    simTag,
+    utilTag,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   switch (goal.state) {
     case "running":
-      return `Round ${goal.round} running${goal.fallback && goal.lastModel === goal.fallback ? " on the fallback while the main model rests" : ""}`;
+      return `${cp.active ? `Working on: ${cp.active}` : `Checkpoint ${goal.round}`}${tags ? ` · ${tags}` : ""}${goal.fallback && goal.lastModel === goal.fallback ? " (fallback)" : ""}`;
     case "limited":
       return `Usage limit · retrying at ${at(goal.wakeAt)} (${left(goal.wakeAt)})`;
     case "sleeping":
-      return `Waiting until ${at(goal.wakeAt)} (${left(goal.wakeAt)})${goal.note ? " · " + goal.note : ""}`;
+      return `Waiting until ${at(goal.wakeAt)} (${left(goal.wakeAt)})${tags ? ` · ${tags}` : ""}${goal.note ? " · " + goal.note : ""}`;
     case "ready":
-      return "Starting the next round…";
+      return `Advancing next checkpoint…${tags ? ` · ${tags}` : ""}`;
     case "paused":
       return "Paused";
     case "blocked":

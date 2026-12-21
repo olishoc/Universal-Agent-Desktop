@@ -9,6 +9,9 @@ import {
   when,
   protocol,
   describe,
+  parseCheckpoints,
+  checkpointSummary,
+  overlapOutcome,
   MINUTE,
 } from "../ui/supergoal.mjs";
 
@@ -255,4 +258,76 @@ test("persistent explorer never stops on DONE, supports unlimited rounds, and st
   assert.doesNotMatch(r1, /SUPERGOAL: DONE —/);
   const r2 = protocol(g, 2, { kind: "done", note: "v1" });
   assert.match(r2, /do NOT stop/);
+});
+
+test("orchestrated and persistent waits wake on a 12m in-between research pulse", () => {
+  const orch = { goal: "Run M2", round: 1, orchestration: true };
+  const pulsed = plan(
+    orch,
+    { kind: "wait", minutes: 55, note: "ouro-m2-v2 running" },
+    T0,
+  );
+  assert.deepEqual(
+    [pulsed.state, pulsed.wakeAt],
+    ["sleeping", T0 + 12 * MINUTE],
+  );
+  assert.match(pulsed.note, /In-between check in 12m/);
+  // Explicit opt-out keeps the full sleep window.
+  const quiet = plan(
+    orch,
+    {
+      kind: "wait",
+      minutes: 45,
+      note: "strictly wait — no independent work left",
+    },
+    T0,
+  );
+  assert.equal(quiet.wakeAt, T0 + 45 * MINUTE);
+  // Follow-up wait prompt directs concrete in-between research work instead of idle polling.
+  const wp = protocol(orch, 2, { kind: "wait", note: "ouro-m2-v2 running" });
+  assert.match(wp, /in-between task/i);
+  assert.match(wp, /do NOT sit idle/i);
+});
+
+test("tracks living checkpoints and staggered simulation slots", () => {
+  const body = `Progress:\n- [x] Verify baseline parity\n- [>] Audit dropout gate\n- [ ] Test held-out concept split\n- [!] Wait on missing seed`;
+  const cps = parseCheckpoints(body);
+  assert.deepEqual(checkpointSummary(cps), {
+    done: 1,
+    total: 4,
+    active: "Audit dropout gate",
+    blocked: 1,
+  });
+  const desc = describe(
+    {
+      state: "running",
+      round: 3,
+      checkpoints: cps,
+      simulations: [{ marker: "a" }, { marker: "b" }],
+    },
+    T0,
+  );
+  assert.match(desc, /Working on: Audit dropout gate/);
+  assert.match(desc, /1\/4 checkpoints/);
+  assert.match(desc, /2\/4 sims/);
+  const wake = overlapOutcome(
+    { kind: "done" },
+    [
+      {
+        marker: "slow",
+        log: "slow.log",
+        label: "slow",
+        until: T0 + 30 * MINUTE,
+      },
+      {
+        marker: "fast",
+        log: "fast.log",
+        label: "fast",
+        until: T0 + 5 * MINUTE,
+      },
+    ],
+    T0,
+  );
+  assert.equal(wake.marker, "fast");
+  assert.equal(wake.minutes, 5);
 });
