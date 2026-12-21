@@ -2,6 +2,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { newer } = require("./updates.cjs");
 
 const PATCH_DIRS = ["build", "desktop"];
 const REQUIRED_FILES = ["build/app.js", "build/app.css", "desktop/main.cjs"];
@@ -311,6 +312,26 @@ async function isValidSourceAsync(dir) {
   } catch {
     return false;
   }
+}
+
+async function versionOf(dir) {
+  try {
+    const file = path.join(dir, "package.json");
+    return JSON.parse(await fs.promises.readFile(file, "utf8")).version || "";
+  } catch {
+    return "";
+  }
+}
+
+// A source folder left behind by a release would put old code back under the new version number.
+async function olderSource(srcDir, appDir) {
+  const [source, running] = await Promise.all([
+    versionOf(srcDir),
+    versionOf(appDir),
+  ]);
+  return source && running && newer(running, source)
+    ? `Local build ${source} is older than the installed ${running}`
+    : "";
 }
 
 async function diffLocalPatchAsync(
@@ -661,6 +682,19 @@ function localPatch(app, emit, getDistro = () => "") {
           },
           !quiet,
         );
+      const older = await olderSource(src, appDir());
+      if (older)
+        return notify(
+          {
+            detected: src,
+            ready: false,
+            count: 0,
+            changed: [],
+            sample: [],
+            status: older,
+          },
+          !quiet,
+        );
       const diff = await diffLocalPatchAsync(
         src,
         appDir(),
@@ -724,6 +758,8 @@ function localPatch(app, emit, getDistro = () => "") {
       throw Error(
         "Local source needs build/app.js, build/app.css and desktop/main.cjs",
       );
+    const older = await olderSource(src, appDir());
+    if (older) throw Error(older);
     const diff = await diffLocalPatchAsync(
       src,
       appDir(),
@@ -802,6 +838,7 @@ module.exports = {
   isValidSource,
   diffLocalPatch,
   diffLocalPatchAsync,
+  olderSource,
   stageLocalPatch,
   findDefaultSource,
   findDefaultSourceAsync,

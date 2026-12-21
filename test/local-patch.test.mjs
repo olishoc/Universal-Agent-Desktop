@@ -10,6 +10,7 @@ const {
   PATCH_SCRIPT,
   isValidSource,
   diffLocalPatch,
+  olderSource,
   stageLocalPatch,
   writePatchScript,
   writePatchJob,
@@ -142,5 +143,26 @@ test("localPatch refuses apply outside installed Windows runtime", async () => {
     );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a source folder older than the installed app is never offered as an update", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "uad-older-"));
+  try {
+    const src = path.join(root, "src");
+    const app = path.join(root, "app");
+    const versions = async (source, running) => {
+      mkFixture(src, { "package.json": JSON.stringify({ version: source }) });
+      mkFixture(app, { "package.json": JSON.stringify({ version: running }) });
+      return olderSource(src, app);
+    };
+    assert.match(await versions("0.2.32", "0.2.33"), /0\.2\.32 is older/);
+    assert.match(await versions("0.2.9", "0.2.10"), /older/);
+    assert.equal(await versions("0.2.33", "0.2.33"), "");
+    assert.equal(await versions("0.2.34", "0.2.33"), "");
+    fs.rmSync(path.join(src, "package.json"));
+    assert.equal(await olderSource(src, app), "");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

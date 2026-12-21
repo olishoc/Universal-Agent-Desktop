@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.34
+
+- **Local update no longer downgrades the app.** After installing a release, the button could offer an older source folder and copy its code over the new version. Older folders are now refused, with the reason shown in Settings.
+
 ## 0.2.33
 
 Measured on a real profile with 276 sessions (254 MB), development build before and after:
