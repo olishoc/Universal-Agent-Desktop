@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   backgroundTool,
@@ -19,6 +20,9 @@ import { plan, overlapOutcome } from "../ui/supergoal.mjs";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const labPath = fileURLToPath(new URL("../desktop/lab.py", import.meta.url));
+// The simulation sandbox is an optional Linux install.
+const sandbox = join(homedir(), ".local/share/desktop-lab/bin/python");
+const noSandbox = !existsSync(sandbox) && "simulation sandbox not installed";
 
 test("experiment_queue keeps 4 slots saturated with zero-gap auto-refill and avoids stale wake loops", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "exp-queue-"));
@@ -126,57 +130,61 @@ test("experiment_queue keeps 4 slots saturated with zero-gap auto-refill and avo
   await new Promise((r) => setTimeout(r, 20));
 });
 
-test("lab.py warm fork-isolated pool isolates globals, enforces timeouts, and survives job errors", async () => {
-  const batch = JSON.stringify([
-    {
-      name: "set_global",
-      code: "LEAK=99; import numpy as np; print(int(np.arange(5).sum()))",
-      units: 1,
-      seconds: 10,
-    },
-    {
-      name: "check_global",
-      code: 'print("LEAK" in globals())',
-      units: 1,
-      seconds: 10,
-    },
-    {
-      name: "boom",
-      code: 'raise RuntimeError("expected")',
-      units: 1,
-      seconds: 10,
-    },
-    {
-      name: "timeout_job",
-      code: "import time; time.sleep(5)",
-      units: 1,
-      seconds: 1,
-    },
-  ]);
-  const runLab = () =>
-    new Promise((resolve) => {
-      const p = execFile(
-        "/usr/bin/python3",
-        ["-I", labPath],
-        { timeout: 15000 },
-        (_err, stdout) => resolve(stdout),
-      );
-      p.stdin.end(batch);
-    });
-  const out = await runLab();
-  const rows = out
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l));
-  const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
-  assert.equal(byName.set_global.ok, true);
-  assert.equal(byName.set_global.output.trim(), "10");
-  assert.equal(byName.check_global.ok, true);
-  assert.equal(byName.check_global.output.trim(), "False");
-  assert.equal(byName.boom.ok, false);
-  assert.equal(byName.timeout_job.exit, 124);
-  assert.equal(byName.set_global.mode, "warm");
-});
+test(
+  "lab.py warm fork-isolated pool isolates globals, enforces timeouts, and survives job errors",
+  { skip: noSandbox },
+  async () => {
+    const batch = JSON.stringify([
+      {
+        name: "set_global",
+        code: "LEAK=99; import numpy as np; print(int(np.arange(5).sum()))",
+        units: 1,
+        seconds: 10,
+      },
+      {
+        name: "check_global",
+        code: 'print("LEAK" in globals())',
+        units: 1,
+        seconds: 10,
+      },
+      {
+        name: "boom",
+        code: 'raise RuntimeError("expected")',
+        units: 1,
+        seconds: 10,
+      },
+      {
+        name: "timeout_job",
+        code: "import time; time.sleep(5)",
+        units: 1,
+        seconds: 1,
+      },
+    ]);
+    const runLab = () =>
+      new Promise((resolve) => {
+        const p = execFile(
+          "/usr/bin/python3",
+          ["-I", labPath],
+          { timeout: 15000 },
+          (_err, stdout) => resolve(stdout),
+        );
+        p.stdin.end(batch);
+      });
+    const out = await runLab();
+    const rows = out
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
+    assert.equal(byName.set_global.ok, true);
+    assert.equal(byName.set_global.output.trim(), "10");
+    assert.equal(byName.check_global.ok, true);
+    assert.equal(byName.check_global.output.trim(), "False");
+    assert.equal(byName.boom.ok, false);
+    assert.equal(byName.timeout_job.exit, 124);
+    assert.equal(byName.set_global.mode, "warm");
+  },
+);
 
 test("overlap mode supports 4 staggered simulation slots and reports per-slot state", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "overlap-pool-"));

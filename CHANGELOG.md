@@ -21,6 +21,7 @@ Measured on a real profile with 276 sessions (254 MB), development build before 
 - **Attachments fold** into a file row instead of filling your message. Repeated errors are shown once.
 - **Guards for long runs.** Whole-disk searches, which cross into the Windows drive under WSL, are refused with a better suggestion. A command with a timeout of five minutes or more is pointed to `run_background` first.
 - Ending a goal also cancels its simulation when only one is running.
+- Teams work when the engine runs directly on Windows; their local channel failed to open there.
 - Old update backups are removed automatically; the newest two are kept.
 - Orchestration crew with live model swaps, a Team panel and pop-out windows. See [CREW.md](CREW.md).
 - Goals with up to four background simulation slots, checkpoints and wake-up on completion.

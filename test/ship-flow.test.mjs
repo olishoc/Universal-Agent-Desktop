@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -32,6 +33,9 @@ import { protocol } from "../ui/supergoal.mjs";
 
 const exec = promisify(execFile);
 const labPath = fileURLToPath(new URL("../desktop/lab.py", import.meta.url));
+// The simulation sandbox is an optional Linux install.
+const sandbox = join(homedir(), ".local/share/desktop-lab/bin/python");
+const noSandbox = !existsSync(sandbox) && "simulation sandbox not installed";
 const bridgePath = fileURLToPath(
   new URL("../desktop/team-bridge.mjs", import.meta.url),
 );
@@ -378,100 +382,104 @@ test("supergoal protocol schedules King North-Star drift checks on round 6 and s
   assert.match(protocol({ ...g, stalls: 1 }, 2, { kind: "continue" }), /king/i);
 });
 
-test("lab.py persistent warm daemon runs rapid cross-turn single shots with isolation & timeout", async (t) => {
-  // Spawn daemon with short 30s idle cap and clean up unconditionally.
-  const daemon = spawn(
-    "/usr/bin/python3",
-    ["-I", labPath, "--daemon", "--idle", "30"],
-    { stdio: "ignore" },
-  );
-  t.after(async () => {
-    await exec("/usr/bin/python3", ["-I", labPath, "--stop-daemon"]).catch(
-      () => {},
+test(
+  "lab.py persistent warm daemon runs rapid cross-turn single shots with isolation & timeout",
+  { skip: noSandbox },
+  async (t) => {
+    // Spawn daemon with short 30s idle cap and clean up unconditionally.
+    const daemon = spawn(
+      "/usr/bin/python3",
+      ["-I", labPath, "--daemon", "--idle", "30"],
+      { stdio: "ignore" },
     );
-    daemon.kill();
-  });
-  // Wait for socket readiness.
-  let up = false;
-  for (let i = 0; i < 40; i++) {
-    try {
-      const st = JSON.parse(
-        (await exec("/usr/bin/python3", ["-I", labPath, "--daemon-status"]))
-          .stdout,
+    t.after(async () => {
+      await exec("/usr/bin/python3", ["-I", labPath, "--stop-daemon"]).catch(
+        () => {},
       );
-      if (st.ok) {
-        up = true;
-        break;
-      }
-    } catch {}
-    await delay(100);
-  }
-  assert.equal(up, true, "warm lab daemon did not become ready");
-
-  const runOne = (payload) =>
-    new Promise((resolve, reject) => {
-      const p = execFile(
-        "/usr/bin/python3",
-        ["-I", labPath],
-        { timeout: 10000 },
-        (err, stdout) => {
-          if (err && !stdout.trim()) return reject(err);
-          resolve(JSON.parse(stdout.trim()));
-        },
-      );
-      p.stdin.end(JSON.stringify([payload]));
+      daemon.kill();
     });
+    // Wait for socket readiness.
+    let up = false;
+    for (let i = 0; i < 40; i++) {
+      try {
+        const st = JSON.parse(
+          (await exec("/usr/bin/python3", ["-I", labPath, "--daemon-status"]))
+            .stdout,
+        );
+        if (st.ok) {
+          up = true;
+          break;
+        }
+      } catch {}
+      await delay(100);
+    }
+    assert.equal(up, true, "warm lab daemon did not become ready");
 
-  // 8 sequential single-shot cross-turn experiments (cold would take ~4.0s).
-  const t0 = Date.now();
-  const r0 = await runOne({
-    name: "set",
-    code: "LEAK=77; import numpy as np; print(int(np.arange(6).sum()))",
-    units: 1,
-    seconds: 10,
-  });
-  assert.equal(r0.ok, true);
-  assert.equal(r0.mode, "daemon");
-  assert.equal(r0.output.trim(), "15");
-  const r1 = await runOne({
-    name: "check",
-    code: 'print("LEAK" in globals())',
-    units: 1,
-    seconds: 10,
-  });
-  assert.equal(r1.output.trim(), "False");
-  for (let i = 0; i < 6; i++) {
-    const rx = await runOne({
-      name: `shot_${i}`,
-      code: `import numpy as np; print(round(float(np.linalg.norm(np.arange(${i + 1}))),3))`,
+    const runOne = (payload) =>
+      new Promise((resolve, reject) => {
+        const p = execFile(
+          "/usr/bin/python3",
+          ["-I", labPath],
+          { timeout: 10000 },
+          (err, stdout) => {
+            if (err && !stdout.trim()) return reject(err);
+            resolve(JSON.parse(stdout.trim()));
+          },
+        );
+        p.stdin.end(JSON.stringify([payload]));
+      });
+
+    // 8 sequential single-shot cross-turn experiments (cold would take ~4.0s).
+    const t0 = Date.now();
+    const r0 = await runOne({
+      name: "set",
+      code: "LEAK=77; import numpy as np; print(int(np.arange(6).sum()))",
       units: 1,
       seconds: 10,
     });
-    assert.equal(rx.ok, true);
-    assert.equal(rx.mode, "daemon");
-  }
-  const dt8 = Date.now() - t0;
-  assert.ok(
-    dt8 < 2000,
-    `expected 8 rapid cross-turn daemon shots <2s, got ${dt8}ms`,
-  );
-  // Hard timeout still kills child cleanly without killing daemon.
-  const rt = await runOne({
-    name: "hang",
-    code: "import time; time.sleep(5)",
-    units: 1,
-    seconds: 1,
-  });
-  assert.equal(rt.exit, 124);
-  const after = await runOne({
-    name: "alive",
-    code: 'print("ALIVE")',
-    units: 1,
-    seconds: 10,
-  });
-  assert.equal(after.ok, true);
-  assert.equal(after.output.trim(), "ALIVE");
-});
+    assert.equal(r0.ok, true);
+    assert.equal(r0.mode, "daemon");
+    assert.equal(r0.output.trim(), "15");
+    const r1 = await runOne({
+      name: "check",
+      code: 'print("LEAK" in globals())',
+      units: 1,
+      seconds: 10,
+    });
+    assert.equal(r1.output.trim(), "False");
+    for (let i = 0; i < 6; i++) {
+      const rx = await runOne({
+        name: `shot_${i}`,
+        code: `import numpy as np; print(round(float(np.linalg.norm(np.arange(${i + 1}))),3))`,
+        units: 1,
+        seconds: 10,
+      });
+      assert.equal(rx.ok, true);
+      assert.equal(rx.mode, "daemon");
+    }
+    const dt8 = Date.now() - t0;
+    assert.ok(
+      dt8 < 2000,
+      `expected 8 rapid cross-turn daemon shots <2s, got ${dt8}ms`,
+    );
+    // Hard timeout still kills child cleanly without killing daemon.
+    const rt = await runOne({
+      name: "hang",
+      code: "import time; time.sleep(5)",
+      units: 1,
+      seconds: 1,
+    });
+    assert.equal(rt.exit, 124);
+    const after = await runOne({
+      name: "alive",
+      code: 'print("ALIVE")',
+      units: 1,
+      seconds: 10,
+    });
+    assert.equal(after.ok, true);
+    assert.equal(after.output.trim(), "ALIVE");
+  },
+);
 
 test("slopFlags catches async subagent waits, lifts caps in exhaustive mode, extracts paths, and stamps team metadata", async () => {
   assert.ok(

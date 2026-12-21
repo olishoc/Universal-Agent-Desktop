@@ -6,12 +6,17 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 const script = fileURLToPath(import.meta.url);
 export async function openTeamBridge(team) {
   const dir = await mkdtemp(path.join(tmpdir(), "uad-crew-"));
   await chmod(dir, 0o700);
-  const socket = path.join(dir, "team.sock"),
+  // Windows has named pipes instead of socket files. Forward slashes survive shell quoting.
+  const socket =
+      process.platform === "win32"
+        ? `//./pipe/uad-crew-${randomUUID()}`
+        : path.join(dir, "team.sock"),
     clients = new Set();
   const dispatch = AsyncLocalStorage.bind(async (value) => {
     const args =

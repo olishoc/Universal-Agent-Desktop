@@ -54,18 +54,28 @@ test("parseTarget resolves CLI aliases, explicit models, local, and Pi SDK model
   assert.match(delegateHint(), /delegate\.mjs/);
 });
 
-test("locate finds claude in pi-node fallback when PATH omits it", () => {
-  const prev = process.env.PATH;
-  process.env.PATH = "/nonexistent";
-  try {
-    const found = locate("claude");
-    assert.ok(
-      found && found[0].endsWith("claude"),
-      "expected claude fallback to be located",
-    );
-  } finally {
-    process.env.PATH = prev;
-  }
+test("locate finds claude in pi-node fallback when PATH omits it", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "uad-home-"));
+  const { PATH, HOME, USERPROFILE } = process.env;
+  t.after(async () => {
+    for (const [key, value] of Object.entries({ PATH, HOME, USERPROFILE }))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    await rm(home, { recursive: true, force: true });
+  });
+  const bin = join(home, ".local", "share", "pi-node", "current", "bin");
+  const file = join(
+    bin,
+    process.platform === "win32" ? "claude.exe" : "claude",
+  );
+  await mkdir(bin, { recursive: true });
+  await writeFile(file, "");
+  Object.assign(process.env, {
+    PATH: "/nonexistent",
+    HOME: home,
+    USERPROFILE: home,
+  });
+  assert.deepEqual(locate("claude"), [file]);
 });
 
 test("delegateTasks runs cloud targets in parallel and serializes single-slot swift models", async (t) => {
